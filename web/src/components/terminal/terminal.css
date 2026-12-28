@@ -190,6 +190,16 @@
 }
 
 /* The terminal's font smoothing is its own setting, apart from the page's:
-   the system's unless Settings switch it off. */
-:is(.xterm, .xterm-rows, .xterm-rows *) { -webkit-font-smoothing: auto !important; }
-:root[data-term-antialiased] :is(.xterm, .xterm-rows, .xterm-rows *) { -webkit-font-smoothing: antialiased !important; }
+   the system's unless Settings switch it off. Include canvas elements so the
+   WebGL texture atlas inherits the active smoothing mode when rasterizing. */
+:is(.xterm, .xterm canvas, .xterm-rows, .xterm-rows *) { -webkit-font-smoothing: auto !important; }
+:root[data-term-antialiased] :is(.xterm, .xterm canvas, .xterm-rows, .xterm-rows *) { -webkit-font-smoothing: antialiased !important; }
+
+/* Visually-hidden viewport mirror kept in sync on WebGL frames so screen
+   readers and DOM text queries still see the active terminal lines at zero
+   layout cost outside the 1x1 box. */
+.term-webgl-rows {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: pre;
+  pointer-events: none; contain: strict;
+}

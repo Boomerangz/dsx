@@ -35,6 +35,58 @@ export function searchDecorations(dark: boolean, token: TokenReader = pageTokens
   }
 }
 
+// MAX_DARK_CONTRAST keeps dark-sheet terminal prose near native terminal
+// contrast (~12.5:1 in iTerm2) so default output does not halate on near-black
+// backgrounds while brightWhite (#ffffff) still stands apart.
+const MAX_DARK_CONTRAST = 12.6
+
+type RGB = [number, number, number]
+
+function parseHex(hex: string): RGB | null {
+  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim())
+  if (!m) return null
+  const raw = m[1].length === 3 ? [...m[1]].map((c) => c + c).join('') : m[1]
+  return [parseInt(raw.slice(0, 2), 16), parseInt(raw.slice(2, 4), 16), parseInt(raw.slice(4, 6), 16)]
+}
+
+function luminance([r, g, b]: RGB): number {
+  const channel = (c: number) => {
+    const v = c / 255
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  }
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+}
+
+function contrastRatio(a: RGB, b: RGB): number {
+  const la = luminance(a)
+  const lb = luminance(b)
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+}
+
+function softenDarkForeground(paperHex: string, inkHex: string): string {
+  const bg = parseHex(paperHex)
+  const fg = parseHex(inkHex)
+  if (!bg || !fg || contrastRatio(bg, fg) <= MAX_DARK_CONTRAST) return inkHex
+  let lo = 0
+  let hi = 1
+  for (let i = 0; i < 20; i++) {
+    const mid = (lo + hi) / 2
+    const cand: RGB = [
+      Math.round(bg[0] + (fg[0] - bg[0]) * mid),
+      Math.round(bg[1] + (fg[1] - bg[1]) * mid),
+      Math.round(bg[2] + (fg[2] - bg[2]) * mid),
+    ]
+    if (contrastRatio(bg, cand) > MAX_DARK_CONTRAST) hi = mid
+    else lo = mid
+  }
+  const out: RGB = [
+    Math.round(bg[0] + (fg[0] - bg[0]) * lo),
+    Math.round(bg[1] + (fg[1] - bg[1]) * lo),
+    Math.round(bg[2] + (fg[2] - bg[2]) * lo),
+  ]
+  return `#${out.map((c) => c.toString(16).padStart(2, '0')).join('')}`
+}
+
 // terminalTheme prints the terminal in the page's ink: the sheet, ink,
 // accent and failure red come from the page tokens, so the terminal follows
 // the design; the other ANSI colours are tuned for each sheet. Yellow leans
@@ -46,9 +98,10 @@ export function terminalTheme(dark: boolean, token: TokenReader = pageTokens()):
   const act = token('--act') || base.act
   const bad = token('--bad') || base.bad
   if (dark) {
+    const fg = softenDarkForeground(paper, ink)
     return {
       background: paper,
-      foreground: ink,
+      foreground: fg,
       cursor: act,
       cursorAccent: paper,
       selectionBackground: 'rgba(140, 152, 255, 0.28)',
@@ -59,7 +112,7 @@ export function terminalTheme(dark: boolean, token: TokenReader = pageTokens()):
       blue: '#8c98ff',
       magenta: '#c79bdc',
       cyan: '#6fc0c6',
-      white: ink,
+      white: fg,
       brightBlack: '#6b6d73',
       brightRed: '#ff9a8b',
       brightGreen: '#a9d894',

@@ -7,35 +7,64 @@ import { useAppearanceStore } from '../../stores/appearance'
 import { WebLinksAddon } from '@xterm/addon-web-links'
 import * as addonSearch from '@xterm/addon-search'
 import TerminalView from './TerminalView'
-import { endFind, findInTerminal, onFindResults, scrollToBottom, sendKeys, setStickyCtrl } from './live'
+import { endFind, findInTerminal, onFindResults, resetMeasureCache, scrollToBottom, sendKeys, setStickyCtrl, webglLetterSpacing } from './live'
 import { STEP_EVENT } from './steps'
 
 vi.mock('../../lib/hotkeys', async (original) => ({ ...(await original<typeof import('../../lib/hotkeys')>()), isMac: false }))
 
+const webgls: {
+  preserveDrawingBuffer?: boolean
+  dispose: ReturnType<typeof vi.fn>
+  onContextLoss: ReturnType<typeof vi.fn>
+  loseContext: () => void
+}[] = []
+let webglThrows = false
+
 const xterms: {
+  element?: HTMLElement
   dispose: ReturnType<typeof vi.fn>
   open: ReturnType<typeof vi.fn>
   write: ReturnType<typeof vi.fn>
   reset: ReturnType<typeof vi.fn>
   onData: ReturnType<typeof vi.fn>
+  onRender: ReturnType<typeof vi.fn>
+  clearTextureAtlas: ReturnType<typeof vi.fn>
+  loadAddon: ReturnType<typeof vi.fn>
   focus: ReturnType<typeof vi.fn>
   cols: number
+  rows: number
   options: Record<string, unknown>
   parser: { registerCsiHandler: ReturnType<typeof vi.fn>; registerOscHandler: ReturnType<typeof vi.fn> }
 }[] = []
 vi.mock('@xterm/xterm', () => ({
   Terminal: vi.fn(function (this: Record<string, unknown>, options: Record<string, unknown>) {
     const t = {
+      element: undefined as HTMLElement | undefined,
       cols: 80,
       rows: 24,
       options: { ...options },
       unicode: { activeVersion: '6' },
-      loadAddon: vi.fn(),
-      open: vi.fn((el: HTMLElement) => el.appendChild(document.createElement('canvas'))),
+      loadAddon: vi.fn((addon: unknown) => {
+        if (webglThrows && addon && typeof addon === 'object' && 'onContextLoss' in addon) {
+          throw new Error('WebGL2 not supported')
+        }
+      }),
+      open: vi.fn((el: HTMLElement) => {
+        const root = document.createElement('div')
+        root.className = 'xterm'
+        const screen = document.createElement('div')
+        screen.className = 'xterm-screen'
+        screen.appendChild(document.createElement('canvas'))
+        root.appendChild(screen)
+        el.appendChild(root)
+        t.element = root
+      }),
       write: vi.fn(),
       reset: vi.fn(),
       focus: vi.fn(),
+      clearTextureAtlas: vi.fn(),
       onData: vi.fn(() => ({ dispose: vi.fn() })),
+      onRender: vi.fn(() => ({ dispose: vi.fn() })),
       parser: {
         registerCsiHandler: vi.fn(() => ({ dispose: vi.fn() })),
         registerOscHandler: vi.fn(() => ({ dispose: vi.fn() })),
@@ -44,13 +73,39 @@ vi.mock('@xterm/xterm', () => ({
       dispose: vi.fn(),
       attachCustomKeyEventHandler: vi.fn(),
       onScroll: vi.fn(() => ({ dispose: vi.fn() })),
-      buffer: { active: { viewportY: 0, baseY: 0 } },
+      buffer: {
+        active: {
+          viewportY: 0,
+          baseY: 0,
+          getLine: vi.fn((y: number) => {
+            if (y === 0) return { isWrapped: false, translateToString: () => 'igorzygin@mac ~ % /very/long/pa' }
+            if (y === 1) return { isWrapped: true, translateToString: () => 'th/here' }
+            return undefined
+          }),
+        },
+      },
       scrollToBottom: vi.fn(),
       getSelection: vi.fn(() => ''),
       clearSelection: vi.fn(),
     }
     xterms.push(t)
     return t
+  }),
+}))
+vi.mock('@xterm/addon-webgl', () => ({
+  WebglAddon: vi.fn(function (preserveDrawingBuffer?: boolean) {
+    let listener: (() => void) | undefined
+    const w = {
+      preserveDrawingBuffer,
+      dispose: vi.fn(),
+      onContextLoss: vi.fn((cb: () => void) => {
+        listener = cb
+        return { dispose: vi.fn() }
+      }),
+      loseContext: () => listener?.(),
+    }
+    webgls.push(w)
+    return w
   }),
 }))
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: vi.fn(function () { return { fit: vi.fn() } }) }))
@@ -76,6 +131,8 @@ describe('TerminalView', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }))
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
     xterms.length = 0
+    webgls.length = 0
+    webglThrows = false
     vi.mocked(connectTerminal).mockClear()
     resetTerminals()
     resetDiagnostics()
@@ -282,6 +339,50 @@ describe('TerminalView', () => {
     input('c')
     expect(conn().send).toHaveBeenLastCalledWith('c')
   })
+
+  it('attaches WebGL with preserved drawing buffer, rounds cell width, clears atlas on smoothing toggle, and falls back on context loss', () => {
+    expect(webglLetterSpacing('"Menlo"', 16, 1, () => 9.74)).toBe(1)
+    expect(webglLetterSpacing('"Menlo"', 15, 1, () => 9.03)).toBe(0)
+    expect(webglLetterSpacing('"PT Mono"', 13, 2, () => 7.8)).toBe(1)
+    expect(webglLetterSpacing('"PT Mono"', 13, 1, () => 0)).toBe(0)
+
+    resetMeasureCache()
+    vi.stubGlobal('OffscreenCanvas', class {
+      getContext() {
+        return { font: '', measureText: () => ({ width: 9.74 }) }
+      }
+    })
+
+    const view = render(<TerminalView id="t1" {...props} />)
+    expect(webgls).toHaveLength(1)
+    expect(webgls[0].preserveDrawingBuffer).toBe(true)
+    expect(xterms[0].options.letterSpacing).toBe(1)
+
+    const renderFrame = xterms[0].onRender.mock.calls[0]?.[0] as (() => void) | undefined
+    expect(renderFrame).toBeTypeOf('function')
+    renderFrame!()
+    const rows = view.getByTestId('terminal-view').querySelector('.xterm-rows')
+    expect(rows?.textContent).toContain('igorzygin@mac ~ % /very/long/path/here')
+
+    act(() => useAppearanceStore.getState().setTermSmoothing(false))
+    expect(xterms[0].clearTextureAtlas).toHaveBeenCalledTimes(1)
+    act(() => useAppearanceStore.getState().setTermSmoothing(true))
+    expect(xterms[0].clearTextureAtlas).toHaveBeenCalledTimes(2)
+
+    act(() => webgls[0].loseContext())
+    expect(webgls[0].dispose).toHaveBeenCalledTimes(1)
+    expect(xterms[0].options.letterSpacing).toBe(0)
+    expect(view.getByTestId('terminal-view').querySelector('.term-webgl-rows')).toBeNull()
+    resetMeasureCache()
+  })
+
+  it('stays on the DOM renderer when WebGL2 is unavailable', () => {
+    webglThrows = true
+    const view = render(<TerminalView id="t1" {...props} />)
+    expect(webgls[0]?.dispose).toHaveBeenCalled()
+    expect(xterms[0].options.letterSpacing ?? 0).toBe(0)
+    expect(view.getByTestId('terminal-view').querySelector('.term-webgl-rows')).toBeNull()
+  })
 })
 
 describe('terminal keys, find and new output', () => {
@@ -298,6 +399,8 @@ describe('terminal keys, find and new output', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }))
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
     xterms.length = 0
+    webgls.length = 0
+    webglThrows = false
     vi.mocked(connectTerminal).mockClear()
     localStorage.clear()
     resetTerminals()

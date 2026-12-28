@@ -21,7 +21,11 @@ test('Settings pick the terminal font from the ones this browser has, and keep i
   const panel = page.getByRole('region', { name: 'Terminals' })
   await panel.getByLabel('Terminal folder').fill(dir)
   await panel.getByRole('button', { name: 'New terminal' }).click()
-  const rows = panel.getByTestId('terminal-view').locator('.xterm-rows')
+  const view = panel.getByTestId('terminal-view')
+  const webglCanvas = view.locator('.xterm-screen > canvas:not(.xterm-link-layer)')
+  await expect(webglCanvas).toBeAttached()
+  await expect.poll(() => webglCanvas.evaluate((c: HTMLCanvasElement) => c.width > 0 && c.height > 0)).toBe(true)
+  const rows = view.locator('.xterm-rows')
   const font = () => rows.evaluate((el) => getComputedStyle(el).fontFamily)
   await expect.poll(font).toMatch(new RegExp(`^"?${family}"?,`))
   // The page and the terminal each keep the system's smoothing until

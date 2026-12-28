@@ -2,6 +2,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { SearchAddon, type ISearchOptions } from '@xterm/addon-search'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebLinksAddon } from '@xterm/addon-web-links'
+import { WebglAddon } from '@xterm/addon-webgl'
 import { Terminal as XTerm } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { recordTerminalOutput, completeTerminalOutput, recordTerminalReconnect, forgetTerminal, beginTerminalRecovery, completeTerminalRecovery } from '../../lib/diagnostics'
@@ -44,6 +45,7 @@ export interface Live {
   // sent as its control code.
   ctrl: { release: () => void } | null
   refit: (() => void) | null
+  syncFont?: () => void
   resetPredictions?: () => void
   open: () => void
   dispose: () => void
@@ -58,10 +60,47 @@ const FONT_WAIT_MS = 1500
 // elsewhere would otherwise be retried for as long as the tab is open.
 const RECHECK_EVERY = 5
 
-// Every screen follows the sheet the owner chose.
+let measureCtx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null = null
+function measureCharWidth(fontFamily: string, fontSize: number): number {
+  if (!measureCtx) {
+    try {
+      if (typeof OffscreenCanvas !== 'undefined') measureCtx = new OffscreenCanvas(1, 1).getContext('2d')
+    } catch {
+      measureCtx = null
+    }
+  }
+  if (!measureCtx) return 0
+  measureCtx.font = `${fontSize}px ${fontFamily}`
+  return measureCtx.measureText('W').width
+}
+
+export function resetMeasureCache(): void {
+  measureCtx = null
+}
+
+// WebglRenderer floors device char width (e.g. 9.74px -> 9px), whereas native
+// terminals like iTerm2 round to the nearest integer device pixel (10px).
+// Returning the 0-or-1 device-pixel rounding remainder for letterSpacing
+// preserves a crisp integer cell grid without squeezing adjacent glyphs.
+export function webglLetterSpacing(
+  fontFamily: string,
+  fontSize: number,
+  dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+  measure: (fontFamily: string, fontSize: number) => number = measureCharWidth,
+): number {
+  const w = measure(fontFamily, fontSize) * dpr
+  if (!(w > 0)) return 0
+  return Math.round(w) - Math.floor(w)
+}
+
+// Every screen follows the sheet and terminal smoothing the owner chose.
 useAppearanceStore.subscribe((s, prev) => {
-  if (s.theme === prev.theme && s.scheme === prev.scheme) return
-  for (const live of lives.values()) live.xterm.options.theme = terminalTheme(isDark())
+  if (s.theme !== prev.theme || s.scheme !== prev.scheme) {
+    for (const live of lives.values()) live.xterm.options.theme = terminalTheme(isDark())
+  }
+  if (s.termSmoothing !== prev.termSmoothing) {
+    for (const live of lives.values()) live.xterm.clearTextureAtlas()
+  }
 })
 
 // A screen goes once its terminal is closed; every screen follows the
@@ -74,6 +113,7 @@ useTerminalStore.subscribe((s) => {
     } else if (live.xterm.options.fontSize !== s.fontSize || live.xterm.options.fontFamily !== chosenFont()) {
       live.xterm.options.fontSize = s.fontSize
       live.xterm.options.fontFamily = chosenFont()
+      live.syncFont?.()
       live.refit?.()
     }
   }
@@ -114,6 +154,7 @@ export function liveFor(id: string, host: HTMLElement, callbacks: Callbacks): Li
   const el = document.createElement('div')
   const v2 = useTerminalStore.getState().protocol === 2
   el.className = 'terminal-screen'
+  el.style.fontFamily = chosenFont()
   host.appendChild(el)
   const scheme = window.matchMedia('(prefers-color-scheme: dark)')
   const xterm = new XTerm({
@@ -192,11 +233,78 @@ export function liveFor(id: string, host: HTMLElement, callbacks: Callbacks): Li
     push: (data: string) => { if (live.conn?.send(data)) prediction?.input(data); else prediction?.reset() }, setReady: () => {}, clear: () => { prediction?.reset() },
   }
   live.resetPredictions = () => prediction?.reset()
+  let webgl: WebglAddon | null = null
+  let webglRows: HTMLDivElement | null = null
+  let renderedSub: { dispose: () => void } | null = null
+  const syncFont = () => {
+    const family = xterm.options.fontFamily ?? chosenFont()
+    const size = xterm.options.fontSize ?? useTerminalStore.getState().fontSize
+    el.style.fontFamily = family
+    const spacing = webgl ? webglLetterSpacing(family, size) : 0
+    if ((xterm.options.letterSpacing ?? 0) !== spacing) xterm.options.letterSpacing = spacing
+  }
+  live.syncFont = syncFont
+  const syncWebglRows = () => {
+    if (!webglRows) return
+    const buf = xterm.buffer.active
+    const lines: string[] = []
+    for (let y = 0; y < xterm.rows; y++) {
+      const line = buf.getLine(buf.viewportY + y)
+      if (!line) continue
+      const next = y + 1 < xterm.rows ? buf.getLine(buf.viewportY + y + 1) : undefined
+      const text = line.translateToString(!next?.isWrapped)
+      if (line.isWrapped && lines.length > 0) lines[lines.length - 1] += text
+      else lines.push(text)
+    }
+    webglRows.textContent = lines.join('\n')
+  }
+  const detachWebgl = () => {
+    renderedSub?.dispose()
+    renderedSub = null
+    webglRows?.remove()
+    webglRows = null
+    const current = webgl
+    webgl = null
+    current?.dispose()
+  }
+  const attachWebgl = () => {
+    let addon: WebglAddon
+    try {
+      // preserveDrawingBuffer lets v2 reconnect clone the live canvas without flashing blank.
+      addon = new WebglAddon(true)
+    } catch {
+      return
+    }
+    try {
+      xterm.loadAddon(addon)
+    } catch {
+      addon.dispose()
+      return
+    }
+    webgl = addon
+    const container = xterm.element?.querySelector('.xterm-screen') ?? xterm.element
+    if (container) {
+      webglRows = document.createElement('div')
+      webglRows.className = 'xterm-rows term-webgl-rows'
+      webglRows.setAttribute('aria-hidden', 'true')
+      container.appendChild(webglRows)
+      syncWebglRows()
+      renderedSub = xterm.onRender(syncWebglRows)
+    }
+    addon.onContextLoss(() => {
+      if (webgl !== addon) return
+      detachWebgl()
+      syncFont()
+      live.refit?.()
+    })
+  }
   const openNow = () => {
     if (disposed || live.opened) return
     // A view that went away meanwhile opens it on its next attach.
     if (!el.isConnected) return
     xterm.open(el)
+    attachWebgl()
+    syncFont()
     live.opened = true
     live.refit?.()
     if (live.wantFocus) xterm.focus()
@@ -205,7 +313,10 @@ export function liveFor(id: string, host: HTMLElement, callbacks: Callbacks): Li
   const fonts = fontReady()
   if (fonts) void fonts.then(openNow)
   else openNow()
-  const onFonts = () => live.refit?.()
+  const onFonts = () => {
+    syncFont()
+    live.refit?.()
+  }
   document.fonts?.addEventListener?.('loadingdone', onFonts)
 
   live.conn = connectTerminal(id, {
@@ -245,8 +356,12 @@ export function liveFor(id: string, host: HTMLElement, callbacks: Callbacks): Li
         oldImage.className = 'term-restore-image'
         oldImage.setAttribute('aria-hidden', 'true')
         const clone = xterm.element.cloneNode(true) as HTMLElement
+        clone.querySelector('.term-webgl-rows')?.remove()
         const canvases = xterm.element.querySelectorAll('canvas')
-        clone.querySelectorAll('canvas').forEach((canvas, i) => canvas.getContext('2d')?.drawImage(canvases[i], 0, 0))
+        clone.querySelectorAll('canvas').forEach((canvas, i) => {
+          const src = canvases[i]
+          if (src && src.width > 0 && src.height > 0) canvas.getContext('2d')?.drawImage(src, 0, 0)
+        })
         oldImage.appendChild(clone); el.appendChild(oldImage)
       }
       // reset doesn't discard queued writes: clear the screen after old
@@ -322,6 +437,7 @@ export function liveFor(id: string, host: HTMLElement, callbacks: Callbacks): Li
     version.dispose()
     clipboard.dispose()
     for (const handler of queryHandlers) handler.dispose()
+    detachWebgl()
     live.conn?.close()
     xterm.dispose()
     el.remove()
