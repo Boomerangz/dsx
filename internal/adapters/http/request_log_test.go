@@ -5,8 +5,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/igorzygin/dsx/internal/domain"
 )
 
 func newLoggedServer(mcp http.Handler) (http.Handler, *bytes.Buffer) {
@@ -59,11 +62,42 @@ func TestRejectedMCPRequestsLogWhy(t *testing.T) {
 	}
 }
 
-func TestOnlyMCPAndOAuthRequestsAreLogged(t *testing.T) {
-	srv, log := newLoggedServer(http.NotFoundHandler())
-	do(srv, httptest.NewRequest("GET", "/.well-known/oauth-authorization-server", nil))
-	do(srv, httptest.NewRequest("GET", "/api/sessions", nil))
-	if lines := log.String(); !strings.Contains(lines, "/.well-known/oauth-authorization-server") || strings.Contains(lines, "/api/sessions") {
-		t.Fatalf("log = %q", lines)
+func TestAPIAccessLogsIncludeBytesDurationAndEncoding(t *testing.T) {
+	var buf bytes.Buffer
+	sessions := &fakeSessions{
+		sessions: []domain.SessionSnapshot{
+			{ID: "s1", Agent: domain.AgentClaude, Cwd: "/repo", Status: domain.StatusIdle, Title: strings.Repeat("hello ", 40)},
+		},
+	}
+	srv := NewServerWithGroups(
+		AuthConfig{Token: testToken, RequestLog: &buf},
+		NewSessionsGroup(SessionsConfig{Sessions: sessions}),
+	)
+
+	req := authed("GET", "/api/sessions?topLevel=1", "")
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := do(srv, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	// Health, WS, and token-bearing queries must not leak or spam.
+	do(srv, httptest.NewRequest("GET", "/api/health", nil))
+	wsReq := authed("GET", "/api/terminals/t1/pty", "")
+	wsReq.Header.Set("Upgrade", "websocket")
+	do(srv, wsReq)
+	tokReq := httptest.NewRequest("GET", "/api/sessions?token=supersecret", nil)
+	do(srv, tokReq)
+
+	lines := buf.String()
+	wantBytes := "bytes=" + strconv.Itoa(rec.Body.Len())
+	for _, want := range []string{"GET /api/sessions?topLevel=1 200", wantBytes, "enc=gzip"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("log %q lacks %q", lines, want)
+		}
+	}
+	for _, forbidden := range []string{"/api/health", "/api/terminals/t1/pty", "supersecret"} {
+		if strings.Contains(lines, forbidden) {
+			t.Errorf("log %q should not contain %q", lines, forbidden)
+		}
 	}
 }
