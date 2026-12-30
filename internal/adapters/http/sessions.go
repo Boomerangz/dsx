@@ -13,6 +13,7 @@ import (
 	"github.com/igorzygin/dsx/internal/app/extensions"
 	"github.com/igorzygin/dsx/internal/app/multirun"
 	"github.com/igorzygin/dsx/internal/app/terminal"
+	"github.com/igorzygin/dsx/internal/diffutil"
 	"github.com/igorzygin/dsx/internal/domain"
 )
 
@@ -441,7 +442,8 @@ func (s *server) sessionEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 // replay drops text deltas for items a later item.updated replaces whole,
-// as the client fold does: a long session's history is mostly fragments.
+// collapses consecutive updates for the same item (preserving first-seen item
+// order), and shrinks legacy full-file diffs with no context lines.
 func replay(events []domain.Event) []domain.Event {
 	last := map[domain.ItemID]domain.Seq{}
 	for _, ev := range events {
@@ -454,7 +456,25 @@ func replay(events []domain.Event) []domain.Event {
 		if ev.Type == domain.EventTextDelta && ev.Delta != nil && ev.Seq < last[ev.Delta.ItemID] {
 			continue
 		}
+		if ev.Type == domain.EventItemUpdated && ev.Item != nil {
+			if len(out) > 0 && out[len(out)-1].Type == domain.EventItemUpdated &&
+				out[len(out)-1].Item != nil && out[len(out)-1].Item.ID == ev.Item.ID {
+				out[len(out)-1] = ev
+				continue
+			}
+		}
 		out = append(out, ev)
+	}
+	for i := range out {
+		ev := out[i]
+		if ev.Type == domain.EventItemUpdated && ev.Item != nil && ev.Item.Kind == domain.ItemFileChange && len(ev.Item.Diff) > 16384 {
+			if compact := diffutil.CompactZeroContext(ev.Item.Diff); compact != ev.Item.Diff {
+				itemCopy := *ev.Item
+				itemCopy.Diff = compact
+				ev.Item = &itemCopy
+				out[i] = ev
+			}
+		}
 	}
 	return out
 }

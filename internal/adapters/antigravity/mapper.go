@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/igorzygin/dsx/internal/app"
+	"github.com/igorzygin/dsx/internal/diffutil"
 	"github.com/igorzygin/dsx/internal/domain"
 )
 
@@ -600,146 +601,8 @@ func normalizeToolInput(raw json.RawMessage) (json.RawMessage, string) {
 	return b, path
 }
 
-type diffOp struct {
-	kind byte // ' ', '-', '+'
-	text string
-}
-
-func splitDiffLines(s string) []string {
-	if s == "" {
-		return nil
-	}
-	return strings.Split(strings.TrimSuffix(s, "\n"), "\n")
-}
-
-// buildUnifiedDiff computes a line-level LCS unified diff with 3 context lines
-// per hunk so single-line edits in large files render compactly.
 func buildUnifiedDiff(oldText, newText string) string {
-	if oldText == newText {
-		return ""
-	}
-	oldLines := splitDiffLines(oldText)
-	newLines := splitDiffLines(newText)
-	if len(oldLines) == 0 && len(newLines) == 0 {
-		return ""
-	}
-
-	var ops []diffOp
-	const maxCells = 400_000
-	if len(oldLines)*len(newLines) > maxCells {
-		for _, l := range oldLines {
-			ops = append(ops, diffOp{'-', l})
-		}
-		for _, l := range newLines {
-			ops = append(ops, diffOp{'+', l})
-		}
-	} else {
-		n, m := len(oldLines), len(newLines)
-		dp := make([]int, (n+1)*(m+1))
-		stride := m + 1
-		for i := n - 1; i >= 0; i-- {
-			for j := m - 1; j >= 0; j-- {
-				if oldLines[i] == newLines[j] {
-					dp[i*stride+j] = dp[(i+1)*stride+(j+1)] + 1
-				} else {
-					a := dp[(i+1)*stride+j]
-					b := dp[i*stride+(j+1)]
-					if a >= b {
-						dp[i*stride+j] = a
-					} else {
-						dp[i*stride+j] = b
-					}
-				}
-			}
-		}
-		i, j := 0, 0
-		for i < n && j < m {
-			if oldLines[i] == newLines[j] {
-				ops = append(ops, diffOp{' ', oldLines[i]})
-				i++
-				j++
-			} else if dp[(i+1)*stride+j] >= dp[i*stride+(j+1)] {
-				ops = append(ops, diffOp{'-', oldLines[i]})
-				i++
-			} else {
-				ops = append(ops, diffOp{'+', newLines[j]})
-				j++
-			}
-		}
-		for ; i < n; i++ {
-			ops = append(ops, diffOp{'-', oldLines[i]})
-		}
-		for ; j < m; j++ {
-			ops = append(ops, diffOp{'+', newLines[j]})
-		}
-	}
-
-	const ctxRadius = 3
-	type span struct{ start, end int }
-	var changes []int
-	for idx, op := range ops {
-		if op.kind != ' ' {
-			changes = append(changes, idx)
-		}
-	}
-	if len(changes) == 0 {
-		return ""
-	}
-	var hunks []span
-	for _, idx := range changes {
-		s := max(0, idx-ctxRadius)
-		e := min(len(ops), idx+ctxRadius+1)
-		if len(hunks) > 0 && s <= hunks[len(hunks)-1].end {
-			hunks[len(hunks)-1].end = max(hunks[len(hunks)-1].end, e)
-		} else {
-			hunks = append(hunks, span{s, e})
-		}
-	}
-
-	// Precompute 1-based line coordinates before each op.
-	oldPos := make([]int, len(ops)+1)
-	newPos := make([]int, len(ops)+1)
-	oLine, nLine := 1, 1
-	for idx, op := range ops {
-		oldPos[idx] = oLine
-		newPos[idx] = nLine
-		if op.kind != '+' {
-			oLine++
-		}
-		if op.kind != '-' {
-			nLine++
-		}
-	}
-	oldPos[len(ops)] = oLine
-	newPos[len(ops)] = nLine
-
-	var b strings.Builder
-	for _, h := range hunks {
-		oCount, nCount := 0, 0
-		for _, op := range ops[h.start:h.end] {
-			if op.kind != '+' {
-				oCount++
-			}
-			if op.kind != '-' {
-				nCount++
-			}
-		}
-		oStart := oldPos[h.start]
-		if oCount == 0 {
-			oStart = 0
-		}
-		nStart := newPos[h.start]
-		if nCount == 0 {
-			nStart = 0
-		}
-		_, _ = fmt.Fprintf(&b, "@@ -%d,%d +%d,%d @@\n", oStart, oCount, nStart, nCount)
-		for _, op := range ops[h.start:h.end] {
-			b.WriteByte(op.kind)
-			b.WriteString(op.text)
-			b.WriteByte('\n')
-		}
-	}
-	return strings.TrimSuffix(b.String(), "\n")
+	return diffutil.Unified(oldText, newText)
 }
 
 func sanitizeID(s string) string {
