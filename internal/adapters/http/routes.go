@@ -53,7 +53,7 @@ func NewServerWithGroups(authCfg AuthConfig, groups ...RouteGroup) http.Handler 
 	if authCfg.Static != nil {
 		mux.Handle("/", spaHandler(authCfg.Static))
 	}
-	var h http.Handler = &auth{token: []byte(authCfg.Token), next: mux, oauth: authCfg.OAuth}
+	var h http.Handler = &auth{token: []byte(authCfg.Token), next: gzipJSON(mux), oauth: authCfg.OAuth}
 	if authCfg.RequestLog != nil {
 		h = &requestLog{out: authCfg.RequestLog, next: h}
 	}

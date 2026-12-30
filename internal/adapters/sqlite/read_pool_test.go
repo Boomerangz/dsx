@@ -58,6 +58,57 @@ func TestTheReaderCannotWrite(t *testing.T) {
 	}
 }
 
+// Listing sessions and their multi-run memberships must use the read pool so
+// an in-flight write on the single writer connection cannot stall GET /api/sessions.
+func TestListSessionsAndMultiRunMembershipDoNotBlockOnWriter(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	if err := s.Sessions().Save(ctx, domain.SessionSnapshot{
+		ID:     "s1",
+		Agent:  domain.AgentClaude,
+		Cwd:    "/repo",
+		Status: domain.StatusIdle,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback() //nolint:errcheck // test cleanup
+
+	if _, err := tx.ExecContext(ctx, `UPDATE sessions SET title = 'in-flight' WHERE id = 's1'`); err != nil {
+		t.Fatal(err)
+	}
+
+	type result struct {
+		name string
+		err  error
+	}
+	done := make(chan result, 2)
+	go func() {
+		sessions, err := s.Sessions().List(ctx)
+		if err == nil && len(sessions) != 1 {
+			t.Errorf("sessions = %v, want 1", sessions)
+		}
+		done <- result{"sessions", err}
+	}()
+	go func() {
+		_, err := s.MultiRuns().MultiRunMembership(ctx)
+		done <- result{"multi-runs", err}
+	}()
+	for range 2 {
+		select {
+		case res := <-done:
+			if res.err != nil {
+				t.Fatalf("%s: %v", res.name, res.err)
+			}
+		case <-time.After(1500 * time.Millisecond):
+			t.Fatal("read waited for the single writer connection")
+		}
+	}
+}
+
 // Two appends with one seq mean two writers numbering one session: the
 // second event must not vanish silently.
 func TestAppendRefusesATakenSeq(t *testing.T) {

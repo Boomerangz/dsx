@@ -10,9 +10,16 @@ import (
 	"github.com/igorzygin/dsx/internal/domain"
 )
 
-type multiRunRepo struct{ db *sql.DB }
+type multiRunRepo struct{ db, read *sql.DB }
 
-func (s *Store) MultiRuns() multirun.MultiRunRepo { return multiRunRepo{s.db} }
+func (s *Store) MultiRuns() multirun.MultiRunRepo { return multiRunRepo{db: s.db, read: s.read} }
+
+func (r multiRunRepo) reader() *sql.DB {
+	if r.read != nil {
+		return r.read
+	}
+	return r.db
+}
 
 func (r multiRunRepo) SaveMultiRun(ctx context.Context, group multirun.MultiRun) error {
 	body, err := json.Marshal(group)
@@ -54,7 +61,7 @@ func (r multiRunRepo) ActiveMultiRunForSession(ctx context.Context, session doma
 }
 
 func (r multiRunRepo) MultiRunMembership(ctx context.Context) (map[domain.SessionID]multirun.MultiRunMembership, error) {
-	rows, err := r.db.QueryContext(ctx, `
+	rows, err := r.reader().QueryContext(ctx, `
 		SELECT json_extract(member.value, '$.sessionId'), groups.id,
 		       json_extract(groups.body, '$.name'), json_extract(groups.body, '$.cwd')
 		FROM multi_runs AS groups,

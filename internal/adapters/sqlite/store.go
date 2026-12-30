@@ -55,7 +55,7 @@ func Open(path string) (*Store, error) {
 
 func (s *Store) Close() error { return errors.Join(s.read.Close(), s.db.Close()) }
 
-func (s *Store) Sessions() app.SessionRepo { return sessionRepo{s.db} }
+func (s *Store) Sessions() app.SessionRepo { return sessionRepo{db: s.db, read: s.read} }
 
 func (s *Store) Quotas() app.QuotaRepo { return quotaRepo{s.db} }
 
@@ -121,7 +121,14 @@ func applyMigration(db *sql.DB, fsys fs.FS, name string, version int) error {
 	return tx.Commit()
 }
 
-type sessionRepo struct{ db *sql.DB }
+type sessionRepo struct{ db, read *sql.DB }
+
+func (r sessionRepo) reader() *sql.DB {
+	if r.read != nil {
+		return r.read
+	}
+	return r.db
+}
 
 const sessionCols = "id, agent, cwd, native_id, parent_id, status, title, interruption_reason, resume_after, approval_reviewer, created_at, active_at, model, effort, permission_mode, fork_of, auto_continue, worktree, archived_at, interrupted_with_request, interrupted_request, seen_item, seen_at, ended_at, pinned, pin_revision, chat_workspace, last_turn_failed, preset_id, step_limit"
 
@@ -153,7 +160,7 @@ func encodeWorktree(wt *domain.Worktree) string {
 }
 
 func (r sessionRepo) Get(ctx context.Context, id domain.SessionID) (domain.SessionSnapshot, error) {
-	s, err := scanSession(r.db.QueryRowContext(ctx, `SELECT `+sessionCols+` FROM sessions WHERE id = ?`, id))
+	s, err := scanSession(r.reader().QueryRowContext(ctx, `SELECT `+sessionCols+` FROM sessions WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return s, fmt.Errorf("%w: %s", app.ErrSessionNotFound, id)
 	}
@@ -161,7 +168,7 @@ func (r sessionRepo) Get(ctx context.Context, id domain.SessionID) (domain.Sessi
 }
 
 func (r sessionRepo) List(ctx context.Context) ([]domain.SessionSnapshot, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT `+sessionCols+` FROM sessions ORDER BY rowid`)
+	rows, err := r.reader().QueryContext(ctx, `SELECT `+sessionCols+` FROM sessions ORDER BY rowid`)
 	if err != nil {
 		return nil, err
 	}
