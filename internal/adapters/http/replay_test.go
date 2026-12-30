@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/igorzygin/dsx/internal/domain"
 )
@@ -63,5 +64,39 @@ func TestReplayCollapsesConsecutiveItemUpdatesAndCompactsLegacyDiffs(t *testing.
 	}
 	if origItem.Diff != legacy {
 		t.Fatal("replay must not mutate the source item")
+	}
+}
+
+func TestReplayTruncatesLargeCommandAndToolOutputsUTF8Safely(t *testing.T) {
+	// Multi-byte Cyrillic runes force truncation to step back to a rune boundary.
+	huge := strings.Repeat("ж", (maxReplayedOutputBytes/2)+100)
+	cmdItem := &domain.Item{ID: "c1", Kind: domain.ItemCommand, Text: huge}
+	toolItem := &domain.Item{ID: "t1", Kind: domain.ItemToolCall, Text: huge}
+	msgItem := &domain.Item{ID: "m1", Kind: domain.ItemAssistantMessage, Text: huge}
+	userItem := &domain.Item{ID: "u1", Kind: domain.ItemUserMessage, Text: huge}
+
+	got := replay([]domain.Event{
+		{Seq: 1, Type: domain.EventItemUpdated, Item: cmdItem},
+		{Seq: 2, Type: domain.EventItemUpdated, Item: toolItem},
+		{Seq: 3, Type: domain.EventItemUpdated, Item: msgItem},
+		{Seq: 4, Type: domain.EventItemUpdated, Item: userItem},
+	})
+	for _, idx := range []int{0, 1} {
+		text := got[idx].Item.Text
+		if !utf8.ValidString(text) {
+			t.Fatalf("seq %d produced invalid UTF-8", got[idx].Seq)
+		}
+		if !strings.HasSuffix(text, truncatedMarker) {
+			t.Fatalf("seq %d missing truncation marker", got[idx].Seq)
+		}
+		if len(text) > maxReplayedOutputBytes+len(truncatedMarker) {
+			t.Fatalf("seq %d too large: %d", got[idx].Seq, len(text))
+		}
+	}
+	if got[2].Item.Text != huge || got[3].Item.Text != huge {
+		t.Fatal("messages must not be truncated on replay")
+	}
+	if cmdItem.Text != huge || toolItem.Text != huge {
+		t.Fatal("replay must not mutate source items")
 	}
 }

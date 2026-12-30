@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"unicode/utf8"
 
 	"github.com/igorzygin/dsx/internal/app"
 	"github.com/igorzygin/dsx/internal/app/extensions"
@@ -441,9 +442,26 @@ func (s *server) sessionEvents(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, events)
 }
 
+const (
+	maxReplayedOutputBytes = 64 << 10
+	truncatedMarker        = "\n[output truncated]"
+)
+
+func truncateUTF8(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + truncatedMarker
+}
+
 // replay drops text deltas for items a later item.updated replaces whole,
 // collapses consecutive updates for the same item (preserving first-seen item
-// order), and shrinks legacy full-file diffs with no context lines.
+// order), shrinks legacy full-file diffs with no context lines, and caps
+// oversized command/tool outputs on delivery without touching stored events.
 func replay(events []domain.Event) []domain.Event {
 	last := map[domain.ItemID]domain.Seq{}
 	for _, ev := range events {
@@ -467,13 +485,30 @@ func replay(events []domain.Event) []domain.Event {
 	}
 	for i := range out {
 		ev := out[i]
-		if ev.Type == domain.EventItemUpdated && ev.Item != nil && ev.Item.Kind == domain.ItemFileChange && len(ev.Item.Diff) > 16384 {
-			if compact := diffutil.CompactZeroContext(ev.Item.Diff); compact != ev.Item.Diff {
-				itemCopy := *ev.Item
-				itemCopy.Diff = compact
-				ev.Item = &itemCopy
-				out[i] = ev
+		if ev.Type != domain.EventItemUpdated || ev.Item == nil {
+			continue
+		}
+		item := ev.Item
+		var copied bool
+		ensureCopy := func() *domain.Item {
+			if !copied {
+				c := *item
+				item = &c
+				copied = true
 			}
+			return item
+		}
+		if item.Kind == domain.ItemFileChange && len(item.Diff) > 16384 {
+			if compact := diffutil.CompactZeroContext(item.Diff); compact != item.Diff {
+				ensureCopy().Diff = compact
+			}
+		}
+		if (item.Kind == domain.ItemCommand || item.Kind == domain.ItemToolCall) && len(item.Text) > maxReplayedOutputBytes {
+			ensureCopy().Text = truncateUTF8(item.Text, maxReplayedOutputBytes)
+		}
+		if copied {
+			ev.Item = item
+			out[i] = ev
 		}
 	}
 	return out
