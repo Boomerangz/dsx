@@ -327,7 +327,7 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
         ) : (
           <h2>{notFound ? 'Session not found' : 'Session'}</h2>
         )}
-        {session && <ChatPath cwd={session.cwd} worktree={session.worktree} />}
+        {session && !session.chatWorkspace && <ChatPath cwd={session.cwd} worktree={session.worktree} />}
       </div>
       {session && phone && (
         <button
@@ -404,7 +404,7 @@ export default function ChatHeader({ session, status, unsettled, loading, notFou
               <button type="button" className="btn btn-ghost btn-icon" aria-label="Close session details"
                 popoverTarget={toolsId} popoverTargetAction="hide"><X {...icon(16)} /></button>
             </header>}
-            {nativeSheet && <ChatPath cwd={session.cwd} worktree={session.worktree} />}
+            {nativeSheet && !session.chatWorkspace && <ChatPath cwd={session.cwd} worktree={session.worktree} />}
             {nativeSheet && <div className="native-details-status">
               <span>{statusWord(status)}</span>
               {session.archivedAt && <span>archived</span>}

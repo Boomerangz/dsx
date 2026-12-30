@@ -218,7 +218,7 @@ export function AttentionPanel({ standalone = false }: { standalone?: boolean })
         const task = sessionTitle(s)
         const latest = entry?.summary && entry.summary !== brief(task, 60) ? entry.summary : ''
         return <article className="attention-session" key={s.id} data-outcome={done ? outcome : undefined}>
-          <div className="attention-session-head"><span className="attention-where">{!done && !pending.length && <StatusMark shown="running" />}{basename(s.cwd)} · {agentName[s.agent]}</span><span aria-label="Task elapsed" title={done ? 'Task duration' : 'Time since the task started'}>{clock}</span></div>
+          <div className="attention-session-head"><span className="attention-where">{!done && !pending.length && <StatusMark shown="running" />}{s.chatWorkspace ? 'Chats' : basename(s.cwd)} · {agentName[s.agent]}</span><span aria-label="Task elapsed" title={done ? 'Task duration' : 'Time since the task started'}>{clock}</span></div>
           <button className="attention-task" title={task} onClick={() => { if (done) void markResultSeen(s.id); open(s) }}>{task}</button>
           {s.parentId && <p className="attention-latest">Subagent of {parent ? sessionTitle(parent) : s.parentId}</p>}
           {latest && <p className="attention-latest" title={latest}>{latest}</p>}

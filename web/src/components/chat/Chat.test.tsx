@@ -122,6 +122,18 @@ describe('transcript loading', () => {
     expect(screen.getByText(/Send a message to start/)).toBeInTheDocument()
   })
 
+  it('hides the internal storage folder UUID for a standalone chat in the header and start hint', () => {
+    const standalone: api.Session = {
+      id: 'c1', agent: 'claude', cwd: '/var/folders/dsx/chats/18a19d1d882ba29aa534ef38688af5ea',
+      chatWorkspace: '18a19d1d882ba29aa534ef38688af5ea', status: 'idle',
+    }
+    setup({ sessions: [standalone], activeId: 'c1' })
+    expect(document.querySelector('.chat-path-line')).toBeNull()
+    const hint = document.querySelector('.chat-hint-where')!
+    expect(hint).toHaveTextContent('Send a message to start.')
+    expect(hint.textContent).not.toContain('18a19d1d882ba29aa534ef38688af5ea')
+  })
+
   it('shows the session status where a screen reader can follow it', () => {
     setup({ chat: chatOf([item('u1', 'user_message')]) })
     expect(screen.getByRole('list', { name: 'Transcript' })).toBeInTheDocument()

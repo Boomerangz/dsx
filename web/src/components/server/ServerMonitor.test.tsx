@@ -10,6 +10,10 @@ const metrics: ServerMetrics = { sampledAt: '2026-01-01T00:00:00Z', cores: 4, cp
   { pid: 2, name: 'ram-worker', cpuPercent: null, memoryBytes: 200 },
 ] }
 afterEach(() => { vi.useRealTimers(); vi.resetAllMocks() })
+it('shows a loading status line before the first server sample arrives', () => {
+  render(<ServerPage state={{ data: null, error: false }} />)
+  expect(screen.getByRole('status')).toHaveTextContent('loading server metrics…')
+})
 it('shows host metrics and sorts processes by CPU or RAM', () => {
   render(<ServerPage state={{ data: metrics, error: false }} />)
   expect(screen.getByText('25.0%')).toBeInTheDocument()

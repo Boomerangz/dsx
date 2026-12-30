@@ -238,6 +238,9 @@ export default function DevPreviewPanel({ sessionId }: { sessionId: string }) {
 
   return (
     <section className="preview-panel" aria-label="Dev-server preview">
+      <header className="dock-header preview-head">
+        <h2 className="section-title">Preview</h2>
+      </header>
       <form className="preview-toolbar" onSubmit={(e) => void connect(e)}>
         <label className="preview-field-label">
           <span>Port</span>

@@ -102,6 +102,23 @@ describe('EmptyChat', () => {
     expect(screen.getByText('web')).toHaveAttribute('title', '/w/web')
   })
 
+  it('labels standalone chats as Chats instead of their internal storage UUID folder', () => {
+    vi.useFakeTimers({ now: new Date('2026-10-07T12:00:00Z'), toFake: ['Date'] })
+    useSessionStore.setState({
+      sessions: [
+        {
+          id: 'chat1', agent: 'claude', cwd: '/var/folders/dsx/chats/18a19d1d882ba29aa534ef38688af5ea',
+          chatWorkspace: '18a19d1d882ba29aa534ef38688af5ea', status: 'idle', activeAt: '2026-10-07T11:30:00Z',
+        },
+      ],
+    })
+    render(<EmptyChat />)
+    vi.useRealTimers()
+    const meta = within(screen.getByRole('list')).getByRole('button').querySelector('.empty-session-meta')
+    expect(meta?.textContent).toBe('Chats30m ago')
+    expect(meta?.textContent).not.toContain('18a19d1d')
+  })
+
   it('leaves archived sessions out of the recent ones', () => {
     useSessionStore.setState({
       sessions: [s('kept', '2026-10-01T10:00:00Z'), { ...s('away', '2026-10-02T10:00:00Z'), archivedAt: '2026-10-03T10:00:00Z' }],

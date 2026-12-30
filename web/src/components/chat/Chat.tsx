@@ -795,7 +795,7 @@ export default function Chat() {
         {!notFound && !gone && !folderGone && history === 'ready' && chat.order.length === 0 && pendingSends.length === 0 && status !== 'interrupted' && !busy && (
           <div className="chat-hint">
             <p className="chat-hint-where">
-              Send a message to start. The agent runs in <HintWhere session={session} />.
+              {session?.chatWorkspace ? 'Send a message to start.' : <>Send a message to start. The agent runs in <HintWhere session={session} />.</>}
             </p>
             <p className="chat-hint-keys">
               {touch ? '@ file · / commands' : <><Keys keys="@" label="file" /> · <Keys keys="/" label="commands" /></>} · paste or {touch ? 'attach' : 'drop'} images

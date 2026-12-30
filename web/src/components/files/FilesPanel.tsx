@@ -132,12 +132,12 @@ export default function FilesPanel({ sessionId, cwd }: Props) {
                 <button
                   type="button"
                   className="btn btn-ghost"
-                  style={{ width: '100%', justifyContent: 'flex-start', paddingLeft: `${depth * 14 + 6}px` }}
+                  style={{ width: '100%', minWidth: 0, justifyContent: 'flex-start', paddingLeft: `${depth * 14 + 6}px` }}
                   onClick={() => toggleDir(entry.path)}
                 >
                   {isOpen ? <ChevronDown {...icon(14)} /> : <ChevronRight {...icon(14)} />}
                   <Folder {...icon(14)} />
-                  <span>{entry.name}</span>
+                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{entry.name}</span>
                 </button>
                 {isOpen && renderDir(entry.path, depth + 1)}
               </div>
@@ -150,11 +150,11 @@ export default function FilesPanel({ sessionId, cwd }: Props) {
               className="btn btn-ghost"
               aria-current={selectedFile === entry.path ? 'true' : undefined}
               disabled={entry.kind === 'other'}
-              style={{ width: '100%', justifyContent: 'flex-start', paddingLeft: `${depth * 14 + 22}px` }}
+              style={{ width: '100%', minWidth: 0, justifyContent: 'flex-start', paddingLeft: `${depth * 14 + 22}px` }}
               onClick={() => entry.kind === 'file' && setSelectedFile(entry.path)}
             >
               <FileText {...icon(14)} />
-              <span className="mono">{entry.name}</span>
+              <span className="mono" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{entry.name}</span>
             </button>
           )
         })}
@@ -169,8 +169,9 @@ export default function FilesPanel({ sessionId, cwd }: Props) {
 
   return (
     <section className="files-panel" aria-label="Workspace files">
-      <header style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 10px', borderBottom: '1px solid var(--rule)' }}>
-        <PathText path={cwd} />
+      <header className="dock-header" style={{ gap: '6px', padding: '10px 14px', borderBottom: '1px solid var(--rule)' }}>
+        <h2 className="section-title" style={{ marginRight: 'auto' }}>Files</h2>
+        <PathText path={cwd} className="term-cwd" />
         <button
           type="button"
           className="btn btn-ghost btn-icon"
@@ -184,13 +185,20 @@ export default function FilesPanel({ sessionId, cwd }: Props) {
         >
           <RefreshCw {...icon(14)} />
         </button>
-        <button type="button" className="btn btn-ghost" aria-pressed={hidden} onClick={() => setHidden(!hidden)}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-xs"
+          aria-pressed={hidden}
+          style={hidden ? { borderColor: 'var(--ink)', color: 'var(--ink)' } : undefined}
+          onClick={() => setHidden(!hidden)}
+        >
           Show hidden
         </button>
       </header>
-      <div style={{ padding: '6px 10px', borderBottom: '1px solid var(--rule)' }}>
+      <div style={{ padding: '8px 14px', borderBottom: '1px solid var(--rule)' }}>
         <input
           type="search"
+          className="field"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Find file…"
@@ -198,21 +206,21 @@ export default function FilesPanel({ sessionId, cwd }: Props) {
           style={{ width: '100%' }}
         />
       </div>
-      <div style={{ flex: 1, overflow: 'auto', padding: '6px 4px' }}>
+      <div style={{ flex: 1, overflow: 'auto', padding: '6px 8px' }}>
         {query.trim() ? (
           matches.length === 0 ? (
-            <div style={{ padding: '8px 12px', color: 'var(--ink-3)' }}>No matching files</div>
+            <div style={{ padding: '8px 6px', color: 'var(--ink-3)', fontSize: 'var(--t-small)' }}>No matching files</div>
           ) : (
             matches.map((m) => (
               <button
                 key={m.path}
                 type="button"
                 className="btn btn-ghost"
-                style={{ width: '100%', justifyContent: 'flex-start' }}
+                style={{ width: '100%', minWidth: 0, justifyContent: 'flex-start' }}
                 onClick={() => !m.dir && setSelectedFile(m.path)}
               >
                 <FileText {...icon(14)} />
-                <span className="mono">{m.path}</span>
+                <span className="mono" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.path}</span>
               </button>
             ))
           )

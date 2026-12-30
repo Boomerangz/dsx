@@ -19,11 +19,11 @@
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   min-height: 30px; padding: 3px 6px 3px 12px;
   border-bottom: 1px solid var(--rule);
-  background: color-mix(in srgb, var(--paper-3) 45%, var(--paper-2));
+  background: var(--paper-2);
 }
 .item .md-code-bar { border-left: 0; }
 .md-code-lang {
-  font-family: var(--font-mono); font-size: var(--t-label); color: var(--ink-3);
+  font-family: var(--font-mono); font-size: var(--t-label); color: var(--ink-2);
 }
 .md-code-bar .copy-btn, .md-code-bar .md-code-wrap-toggle { height: 22px; }
 .md-code-tools { display: inline-flex; gap: 2px; }

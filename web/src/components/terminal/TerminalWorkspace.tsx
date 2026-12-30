@@ -210,6 +210,10 @@ export default function TerminalWorkspace({ sessions }: { sessions: Session[] })
             </header>
             <TerminalScreen id={active.id} />
           </>
+        ) : !loaded && terminals.length === 0 && !loadError ? (
+          <div className="hero" aria-hidden="true">
+            <p className="loading-line">loading terminals…</p>
+          </div>
         ) : (
           <div className="hero">
             <h2>Terminal</h2>

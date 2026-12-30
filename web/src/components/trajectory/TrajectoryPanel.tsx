@@ -86,13 +86,15 @@ export default function TrajectoryPanel({ sessionId, sessionStatus }: Props) {
 
   return (
     <section className="trajectory-panel" aria-label="Execution trajectory">
-      <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderBottom: '1px solid var(--rule)' }}>
-        <span>Trajectory ({turns.length} {turns.length === 1 ? 'turn' : 'turns'})</span>
+      <header className="dock-header" style={{ padding: '10px 14px', borderBottom: '1px solid var(--rule)' }}>
+        <h2 className="section-title">
+          Trajectory <span className="count">{turns.length}</span>
+        </h2>
         <button type="button" className="btn btn-ghost btn-icon" aria-label="Refresh trajectory" onClick={() => void loadLatest()}>
           <RefreshCw {...icon(14)} />
         </button>
       </header>
-      <div style={{ flex: 1, overflow: 'auto', padding: '8px 10px' }}>
+      <div style={{ flex: 1, overflow: 'auto', padding: '12px 14px' }}>
         {hasMore && (
           <button type="button" className="btn btn-ghost" disabled={loading} onClick={() => void loadOlder()} style={{ marginBottom: '8px' }}>
             Load older turns

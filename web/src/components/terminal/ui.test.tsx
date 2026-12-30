@@ -52,6 +52,7 @@ describe('TerminalWorkspace', () => {
     render(<TerminalWorkspace sessions={[]} />)
     expect(screen.getByRole('status')).toHaveTextContent('loading terminals…')
     expect(screen.queryByText('No terminals yet.')).toBeNull()
+    expect(screen.queryByText('Open a terminal in a folder or one of your projects.')).toBeNull()
     act(() => useTerminalStore.setState({ loadError: 'offline' }))
     ;(api.listTerminals as Mock).mockResolvedValue([])
     await userEvent.click(screen.getByRole('button', { name: 'Retry' }))

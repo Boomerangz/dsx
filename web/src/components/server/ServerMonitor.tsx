@@ -3,6 +3,7 @@ import type { State } from './useServerMetrics'
 import { useLayoutStore } from '../../stores/layout'
 import { useSessionStore } from '../../stores/session'
 import { sessionTitle } from '../../lib/sessions'
+import { LoadingLine } from '../ui/Loading'
 import './server.css'
 
 const percent = (value: number | null, digits = 1) => value === null ? '—' : `${value.toFixed(digits)}%`
@@ -19,7 +20,7 @@ export function ServerPage({ state }: { state: State }) {
     <h2>Server</h2>
     <p className="server-meta">Host machine · refreshes every 5 seconds while this page is visible</p>
     {error && <p role="alert">Server metrics unavailable. Retrying automatically.{data && ' Showing the last successful sample below.'}</p>}
-    {!data ? <p>{error ? 'Waiting for the server…' : 'Loading server metrics…'}</p> : <>
+    {!data ? (error ? <LoadingLine>waiting for the server…</LoadingLine> : <LoadingLine>loading server metrics…</LoadingLine>) : <>
       <p className="server-meta">Sampled at {new Date(data.sampledAt).toLocaleTimeString()}</p>
       <section className="server-metrics" aria-label="Host resources">
         <article><h3>CPU</h3><strong>{percent(data.cpuPercent)}</strong><p>{data.cores} logical CPUs · 100% = whole host</p>{data.cpuPercent === null && <p>Warming up — waiting for the next sample</p>}</article>

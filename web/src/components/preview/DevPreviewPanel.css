@@ -7,13 +7,17 @@
   background: var(--paper);
 }
 
+.preview-head {
+  padding: 10px 14px 0;
+}
+
 .preview-toolbar,
 .preview-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 8px 10px;
+  padding: 8px 14px 10px;
   border-bottom: 1px solid var(--rule);
 }
 
@@ -57,6 +61,12 @@
   justify-content: center;
   overflow: auto;
   background: var(--paper-2);
+}
+
+.preview-stage > .tray-empty {
+  align-self: center;
+  max-width: 36ch;
+  text-align: center;
 }
 
 .preview-frame {

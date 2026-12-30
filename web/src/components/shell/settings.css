@@ -65,8 +65,11 @@
 }
 .settings-results p { margin: 8px; color: var(--ink-3); font-size: var(--t-small); }
 
-/* Right content pane */
+/* Right content pane (and standalone .settings dialogs that share .settings-body) */
 .settings-body { min-width: 0; overflow: auto; container-type: inline-size; background: var(--paper); }
+.settings:not(.settings-workspace) > .settings-body {
+  display: grid; align-content: start; gap: 14px; padding: 14px 16px 18px;
+}
 .settings-page { display: grid; align-content: start; gap: 18px; padding: 20px 26px 28px; max-width: 720px; }
 .settings-page-head { display: grid; gap: 4px; padding-bottom: 4px; }
 .settings-page-title-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }

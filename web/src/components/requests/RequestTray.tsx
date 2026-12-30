@@ -25,7 +25,7 @@ const keyOf = (r: SessionRequest) => `${r.sessionId}/${r.id}`
 
 // whereOf names the asking session as the owner finds it among several
 // agents: which agent, in which project, then its title.
-const whereOf = (s: Session) => [agentName[s.agent], basename(s.cwd), s.title].filter(Boolean).join(' · ')
+const whereOf = (s: Session) => [agentName[s.agent], s.chatWorkspace ? 'Chats' : basename(s.cwd), s.title].filter(Boolean).join(' · ')
 
 function SessionPlace({ session }: { session: Session }) {
   const where = whereOf(session)

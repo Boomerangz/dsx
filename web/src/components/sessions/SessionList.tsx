@@ -607,7 +607,7 @@ function MessageHits(props: {
                   {snippetParts(hit.snippet).map((p, i) => (p.match ? <mark key={i}>{p.text}</mark> : p.text))}
                 </span>
                 <span className="session-meta">
-                  <span title={session.cwd}>{session.cwd.split('/').filter(Boolean).pop()}</span>
+                  <span title={session.chatWorkspace ? undefined : session.cwd}>{session.chatWorkspace ? 'Chats' : session.cwd.split('/').filter(Boolean).pop()}</span>
                   {hit.kind && hit.kind !== 'user_message' && hit.kind !== 'assistant_message' && (
                     <span className="search-kind-badge">· {hit.kind.replace('_', ' ')}</span>
                   )}

@@ -86,7 +86,7 @@ export default function FeedbackDialog({ sessionId, itemId, initialRating = '', 
           <div style={{ display: 'flex', gap: '8px' }}>
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn feedback-choice"
               aria-pressed={rating === 'up'}
               onClick={() => setRating(!itemId && rating === 'up' ? '' : 'up')}
             >
@@ -94,7 +94,7 @@ export default function FeedbackDialog({ sessionId, itemId, initialRating = '', 
             </button>
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn feedback-choice"
               aria-pressed={rating === 'down'}
               onClick={() => setRating(!itemId && rating === 'down' ? '' : 'down')}
             >
@@ -104,6 +104,7 @@ export default function FeedbackDialog({ sessionId, itemId, initialRating = '', 
           <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <span>Comment (optional)</span>
             <textarea
+              className="field"
               rows={3}
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -139,7 +140,7 @@ export default function FeedbackDialog({ sessionId, itemId, initialRating = '', 
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-act" disabled={saving}>
+          <button type="submit" className="btn btn-primary" disabled={saving}>
             {saving ? 'Saving…' : 'Save'}
           </button>
         </footer>

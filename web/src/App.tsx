@@ -156,15 +156,15 @@ export default function App() {
       )}
       {health === 'online' && mode === 'server' && <ServerPage state={serverMetrics} />}
       {health === 'online' && mode === 'diagnostics' && (
-        <Suspense fallback={<LoadingLine>loading diagnostics…</LoadingLine>}><DiagnosticsPage /></Suspense>
+        <Suspense fallback={<main className="page-loading"><LoadingLine>loading diagnostics…</LoadingLine></main>}><DiagnosticsPage /></Suspense>
       )}
       {health === 'online' && mode === 'terminal' && (
         <main className="layout term-layout" aria-label="Terminal">
-          <Suspense fallback={<LoadingLine>loading terminals…</LoadingLine>}><TerminalWorkspace sessions={sessions} /></Suspense>
+          <Suspense fallback={<div className="page-loading"><LoadingLine>loading terminals…</LoadingLine></div>}><TerminalWorkspace sessions={sessions} /></Suspense>
         </main>
       )}
       {health === 'online' && mode === 'agents' && (
-        pane === 'issues' ? <Suspense fallback={<LoadingLine>loading issues and pull requests…</LoadingLine>}><GitBoard /></Suspense>
+        pane === 'issues' ? <Suspense fallback={<main className="page-loading"><LoadingLine>loading issues and pull requests…</LoadingLine></main>}><GitBoard /></Suspense>
             : pane === 'overview' ? <AttentionPanel standalone />
           : <div className="layout" data-pane={pane} data-dock={dock ?? 'closed'} data-focus={focus ? 'on' : undefined} data-sidebar={sidebar ? undefined : 'off'} style={layoutVars}>
             <Sidebar />
@@ -184,7 +184,7 @@ export default function App() {
                   ) : dock === 'trajectory' ? (
                     activeId ? <TrajectoryPanel key={activeId} sessionId={activeId} sessionStatus={activeSession?.status} /> : <p className="tray-empty">Open a session to inspect its trajectory</p>
                   ) : (
-                    <Suspense fallback={<LoadingLine>loading terminals…</LoadingLine>}><TerminalPanel sessionId={activeId} /></Suspense>
+                    <Suspense fallback={<div className="dock-loading"><LoadingLine>loading terminals…</LoadingLine></div>}><TerminalPanel sessionId={activeId} /></Suspense>
                   )}
                 </div>
               )}

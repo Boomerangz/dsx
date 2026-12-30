@@ -1,5 +1,14 @@
-.empty-sessions { display: grid; gap: 6px; width: 100%; margin-top: 14px; }
-.empty-sessions ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
+.empty-sessions { display: grid; gap: 6px; width: 100%; min-width: 0; margin-top: 14px; }
+.empty-sessions ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; min-width: 0; }
+.empty-sessions li { min-width: 0; }
+.empty-sessions-loading .skeleton { gap: 5px; padding: 0; }
+.empty-sessions-loading .skeleton-row {
+  grid-template-columns: minmax(0, 1fr); min-height: 38px; padding: 8px 12px;
+  border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-2);
+}
+.empty-sessions-loading .skeleton-row::before { display: none; }
+.empty-sessions-loading .skeleton-lines { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.empty-sessions-loading .skeleton-line + .skeleton-line { max-width: 24%; }
 .empty-session {
   width: 100%; height: auto; min-height: 38px; justify-content: flex-start; gap: 12px;
   padding: 8px 12px; margin-left: 0;

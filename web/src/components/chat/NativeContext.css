@@ -9,9 +9,9 @@
 .native-context-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; background: var(--paper); }
 .native-context-head {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 9px 14px; border-bottom: 1px solid var(--rule);
+  padding: 10px 14px; border-bottom: 1px solid var(--rule);
 }
-.native-context-head h2 { margin: 0; font-size: var(--t-small); font-weight: 600; }
+.native-context-head h2 { margin: 0; font-family: var(--font-ui); font-size: var(--t-label); font-weight: 400; color: var(--ink-3); }
 .native-context-body {
   flex: 1; min-height: 0; overflow: auto;
   padding: 12px; display: flex; flex-direction: column; gap: 10px;

@@ -149,6 +149,18 @@ it('heads a card with the session title the sidebar shows, the latest ask beneat
   expect(card.querySelector('.attention-latest')).toHaveTextContent('now write the report')
 })
 
+it('labels a standalone chat as Chats in Overview instead of its internal storage UUID', async () => {
+  useSessionStore.setState({ sessions: [{
+    id: 'c1', agent: 'claude', cwd: '/var/folders/dsx/chats/18a19d1d882ba29aa534ef38688af5ea',
+    chatWorkspace: '18a19d1d882ba29aa534ef38688af5ea', status: 'running', title: 'Quick question',
+  }] })
+  render(<AttentionPanel standalone />)
+  await act(async () => {})
+  const head = document.querySelector('.attention-session-head')!
+  expect(head).toHaveTextContent('Chats · Claude')
+  expect(head.textContent).not.toContain('18a19d1d')
+})
+
 it('offers overview without PiP and returns to sessions', () => {
   vi.stubGlobal('documentPictureInPicture', undefined)
   useSessionStore.setState({ pane: 'overview', connection: 'offline' })

@@ -33,7 +33,7 @@ export default function EmptyChat() {
   const now = useNow(60_000)
   const folder = startFolder(sessions)
   const shown = list.slice(0, MAX)
-  const names = folderNames(shown.map(folder))
+  const names = folderNames(shown.filter((x) => !x.chatWorkspace).map(folder))
   const mod = isMac() ? '⌘' : 'Ctrl+'
   // the rest wait in the Requests inbox
   const showRequests = () => {
@@ -52,7 +52,7 @@ export default function EmptyChat() {
         </div>
         {status === 'error' && <LoadFailed onRetry={() => void useSessionStore.getState().loadSessions()}>Couldn't load sessions</LoadFailed>}
         {status === 'loading' && list.length === 0 && (
-          <div className="empty-sessions">
+          <div className="empty-sessions empty-sessions-loading">
             <Skeleton rows={3} label="loading sessions" />
           </div>
         )}
@@ -65,7 +65,7 @@ export default function EmptyChat() {
                   <button type="button" className="btn btn-ghost empty-session" onClick={() => void selectSession(x.id)}>
                     <span className="empty-session-title">{sessionTitle(x)}</span>
                     <span className="empty-session-meta">
-                      <span title={folder(x)}>{names.get(folder(x))}</span>
+                      {x.chatWorkspace ? <span>Chats</span> : <span title={folder(x)}>{names.get(folder(x))}</span>}
                       {x.worktree && <span title={x.worktree.path}>⎇ {x.worktree.branch.replace(/^chamber\//, '')}</span>}
                       <span>{relativeTime(x.activeAt ?? x.createdAt, new Date(now))}</span>
                     </span>
