@@ -36,6 +36,7 @@ import { sessionTitle } from './lib/sessions'
 import { attentionTitle } from './lib/title'
 import { unseenCount } from './lib/visits'
 import { useWaitingCount } from './lib/waiting'
+import { clearCachedSessions } from './lib/sessionsCache'
 import { hasNativeSession, hasProjectSession, useLayoutStore, useLayoutVars, visibleDock } from './stores/layout'
 import { useSessionStore } from './stores/session'
 import { followSessions, useTerminalStore } from './stores/terminals'
@@ -53,6 +54,7 @@ export default function App() {
   const hasProject = useSessionStore(hasProjectSession)
   const pane = useSessionStore((s) => s.pane)
   const loadSessions = useSessionStore((s) => s.loadSessions)
+  const hydrateCachedSessions = useSessionStore((s) => s.hydrateCachedSessions)
   const loadRequests = useSessionStore((s) => s.loadRequests)
   const loadQuotas = useSessionStore((s) => s.loadQuotas)
   const connect = useSessionStore((s) => s.connect)
@@ -71,6 +73,14 @@ export default function App() {
   useAttentionTitle()
   usePresenceSession()
   const [tryNow, trying] = usePending(retryHealth)
+
+  useEffect(() => {
+    void hydrateCachedSessions()
+  }, [hydrateCachedSessions])
+
+  useEffect(() => {
+    if (health === 'unauthorized') void clearCachedSessions()
+  }, [health])
 
   useEffect(() => {
     if (health === 'online') {

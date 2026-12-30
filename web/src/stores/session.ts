@@ -20,6 +20,7 @@ import { clearDraft, useDrafts } from './drafts'
 import { forgetOutbox } from './outbox'
 import { forgetAnswer, forgetSessionAnswers } from './answers'
 import { splitGitReferences } from '../lib/git-references'
+import { readCachedSessions, writeCachedSessions } from '../lib/sessionsCache'
 
 const START_FAILED = "Couldn't start the session"
 
@@ -94,6 +95,7 @@ export interface SessionStore {
   searchMessages: (query: string) => Promise<void>
   loadModels: (agent: api.AgentKind, cwd?: string, refresh?: boolean) => Promise<void>
   setModel: (sessionId: string, choice: api.ModelChoice) => Promise<boolean>
+  hydrateCachedSessions: () => Promise<void>
   loadSessions: () => Promise<void>
   loadChildSessions: (parentId: string) => Promise<void>
   loadRequests: () => Promise<void>
@@ -457,6 +459,13 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     }
   },
 
+  async hydrateCachedSessions() {
+    const cached = await readCachedSessions()
+    if (!cached || cached.length === 0) return
+    if (get().sessionsStatus !== 'loading' || get().sessions.length > 0) return
+    set({ sessions: cached, sessionsStatus: 'ready', sessionsError: null })
+  },
+
   async loadSessions() {
     try {
       const sessions = await sessionLists.load(api.listSessions)
@@ -469,6 +478,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
         // top-level refreshes so expanded trees stay open.
         const kept = before.filter((session) => !incomingIds.has(session.id) && Boolean(session.parentId))
         set({ sessions: [...sessions, ...kept], sessionsStatus: 'ready', sessionsError: null })
+        void writeCachedSessions(sessions)
         useNotices.getState().dismissKey('load-sessions')
       }
     } catch (err) {
@@ -1019,10 +1029,12 @@ function removeSession(get: () => SessionStore, set: (partial: Partial<SessionSt
   dropSessionNotices(gone)
   const dropped = pendingRequests.filter((r) => gone.has(r.sessionId))
   for (const r of dropped) requestLists.update(requestKey(r), null)
+  const remaining = sessions.filter((s) => !gone.has(s.id))
   set({
-    sessions: sessions.filter((s) => !gone.has(s.id)),
+    sessions: remaining,
     pendingRequests: dropped.length ? pendingRequests.filter((r) => !gone.has(r.sessionId)) : pendingRequests,
   })
+  if (get().sessionsStatus === 'ready') void writeCachedSessions(remaining)
   if (!activeId || !gone.has(activeId)) return
   closeChat(set)
   set({ pane: 'sessions' })

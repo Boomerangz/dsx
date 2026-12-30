@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { Item, SessionEvent, Session, SessionRequest, QuotaSnapshot, SearchHit } from '../lib/api'
 
+vi.mock('../lib/sessionsCache', () => ({
+  readCachedSessions: vi.fn(async () => null),
+  writeCachedSessions: vi.fn(async () => {}),
+  clearCachedSessions: vi.fn(async () => {}),
+}))
+import * as sessionsCache from '../lib/sessionsCache'
+
 vi.mock('../lib/api', () => ({
   listSessions: vi.fn(),
   listChildSessions: vi.fn(async () => []),
@@ -1426,6 +1433,25 @@ describe('failures shown in place', () => {
 
     await store().loadSessions()
     expect(store().sessions).toEqual([parent, child])
+  })
+
+  it('hydrates cached sessions while loading, avoids overwriting live data, and writes cache on refresh', async () => {
+    const cached = [{ id: 'cached', agent: 'claude' as const, cwd: '/p', status: 'idle' as const }]
+    const fresh = [{ id: 'fresh', agent: 'claude' as const, cwd: '/p', status: 'idle' as const }]
+    ;(sessionsCache.readCachedSessions as Mock).mockResolvedValueOnce(cached)
+    await store().hydrateCachedSessions()
+    expect(store().sessions).toEqual(cached)
+    expect(store().sessionsStatus).toBe('ready')
+
+    // Once sessions are loaded from the server (or already ready), cached data must not overwrite them.
+    ;(sessionsCache.readCachedSessions as Mock).mockResolvedValueOnce([{ id: 'stale', agent: 'claude' as const, cwd: '/p', status: 'idle' as const }])
+    await store().hydrateCachedSessions()
+    expect(store().sessions).toEqual(cached)
+
+    ;(api.listSessions as Mock).mockResolvedValueOnce(fresh)
+    await store().loadSessions()
+    expect(store().sessions).toEqual(fresh)
+    expect(sessionsCache.writeCachedSessions).toHaveBeenCalledWith(fresh)
   })
 
   it('leaves a failed history import to the history panel', async () => {
