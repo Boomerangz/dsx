@@ -332,7 +332,34 @@ export function removeNativeLSP(scope: 'personal' | 'project', name: string, ses
   return request(`/api/native/lsp/${encodeURIComponent(scope)}/${encodeURIComponent(name)}${q}`, { method: 'DELETE' })
 }
 
-export function listSessions(): Promise<Session[]> {
+declare global {
+  interface Window {
+    __dsxPrefetch?: {
+      sessions?: Promise<Response | null>
+    }
+  }
+}
+
+function takePrefetchedSessions(): Promise<Response | null> | undefined {
+  if (typeof window === 'undefined') return undefined
+  const pending = window.__dsxPrefetch?.sessions
+  if (!pending) return undefined
+  delete window.__dsxPrefetch!.sessions
+  return pending
+}
+
+export async function listSessions(): Promise<Session[]> {
+  const prefetched = takePrefetchedSessions()
+  if (prefetched) {
+    const res = await prefetched
+    if (res) {
+      if (res.status === 401) {
+        window.dispatchEvent(new Event(UNAUTHORIZED_EVENT))
+        throw new ApiError(401, 'Signed out')
+      }
+      if (res.ok) return (await res.json()) as Session[]
+    }
+  }
   return request<Session[]>('/api/sessions?topLevel=1')
 }
 

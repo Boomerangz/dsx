@@ -11,6 +11,11 @@
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f3f1" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0f1012" />
     <title>DSX</title>
+    <script>
+      window.__dsxPrefetch = {
+        sessions: fetch('/api/sessions?topLevel=1', { credentials: 'same-origin' }).catch(function () { return null }),
+      }
+    </script>
   </head>
   <body>
     <div id="root">

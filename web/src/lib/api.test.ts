@@ -149,6 +149,38 @@ describe('session API', () => {
     expect(fn).toHaveBeenCalledWith('/api/sessions?parentId=p%2F1', expect.objectContaining({ credentials: 'same-origin' }))
   })
 
+  it('consumes a prefetched sessions response once and falls back afterwards', async () => {
+    window.__dsxPrefetch = { sessions: Promise.resolve(json([{ id: 'prefetched' }])) }
+    const fn = stubFetch(async () => json([{ id: 'fresh' }]))
+    expect(await listSessions()).toEqual([{ id: 'prefetched' }])
+    expect(fn).not.toHaveBeenCalled()
+    expect(await listSessions()).toEqual([{ id: 'fresh' }])
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to a fresh request when prefetched sessions failed or returned non-ok', async () => {
+    window.__dsxPrefetch = { sessions: Promise.resolve(null) }
+    const fn = stubFetch(async () => json([{ id: 'fresh' }]))
+    expect(await listSessions()).toEqual([{ id: 'fresh' }])
+    expect(fn).toHaveBeenCalledTimes(1)
+
+    window.__dsxPrefetch = { sessions: Promise.resolve(new Response('oops', { status: 502 })) }
+    expect(await listSessions()).toEqual([{ id: 'fresh' }])
+    expect(fn).toHaveBeenCalledTimes(2)
+  })
+
+  it('announces an expired login when prefetched sessions returns 401', async () => {
+    const seen = vi.fn()
+    window.addEventListener(UNAUTHORIZED_EVENT, seen)
+    try {
+      window.__dsxPrefetch = { sessions: Promise.resolve(new Response('', { status: 401 })) }
+      await expect(listSessions()).rejects.toThrow('Signed out')
+      expect(seen).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener(UNAUTHORIZED_EVENT, seen)
+    }
+  })
+
   it('creates a session with a JSON body', async () => {
     const fn = stubFetch(async () => json({ id: 'new' }, 201))
     await createSession('claude', '/tmp/x')
