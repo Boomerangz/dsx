@@ -226,6 +226,23 @@ describe('App', () => {
     await waitFor(() => expect(document.title).toBe('(1) DSX'))
   })
 
+  it('counts only recent non-archived top-level unseen sessions in the tab title', async () => {
+    mockApi()
+    const now = Date.now()
+    const recent = new Date(now - 60_000).toISOString()
+    const stale = new Date(now - 3 * 24 * 60 * 60 * 1000 - 60_000).toISOString()
+    vi.mocked(api.listSessions).mockResolvedValue([
+      { id: 's1', agent: 'claude', cwd: '/p', status: 'idle', title: 'recent', endedAt: recent },
+      { id: 'c1', parentId: 's1', agent: 'claude', cwd: '/p', status: 'idle', title: 'child', endedAt: recent },
+      { id: 'a1', agent: 'claude', cwd: '/p', status: 'idle', title: 'archived', endedAt: recent, archivedAt: recent },
+      { id: 'o1', agent: 'claude', cwd: '/p', status: 'idle', title: 'old', endedAt: stale },
+    ] as never)
+    vi.mocked(api.listRequests).mockResolvedValue([])
+    render(<App />)
+    await screen.findByRole('status', { name: 'online' })
+    await waitFor(() => expect(document.title).toBe('1 new · DSX'))
+  })
+
   it('signs out with a form post, after asking', async () => {
     mockApi()
     render(<App />)

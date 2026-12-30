@@ -276,7 +276,12 @@ function useAttentionTitle() {
   const terminalName = useTerminalStore((s) => s.terminals.find((t) => t.id === s.activeId)?.title)
   const session =
     mode === 'terminal' ? (terminalName ? `${terminalName} · Terminal` : 'Terminal') : mode === 'diagnostics' ? 'Diagnostics' : mode === 'server' ? 'Server' : sessionName
-  const unseen = useSessionStore((s) => unseenCount(s.sessions, s.activeId))
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+  const unseen = useSessionStore((s) => unseenCount(s.sessions, s.activeId, now))
   useEffect(() => {
     document.title = attentionTitle({ pending, running, session, unseen })
     setAttentionIcon(pending > 0)

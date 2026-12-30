@@ -30,9 +30,26 @@ describe('unseen', () => {
     expect(isUnseen(s('a', { status: 'running', endedAt: '2026-09-25T10:05:00Z' }))).toBe(false)
   })
 
-  it('counts the unseen sessions except the open one', () => {
-    const ended = { endedAt: '2026-09-25T10:05:00Z' }
-    expect(unseenCount([s('a', ended), s('b', ended), s('c')], 'b')).toBe(1)
+  it('counts only recent non-archived top-level unseen sessions except the open one', () => {
+    const now = Date.parse('2026-09-25T12:00:00Z')
+    const recent = { endedAt: '2026-09-25T10:05:00Z' }
+    const boundary = { endedAt: '2026-09-22T12:00:00Z' }
+    const stale = { endedAt: '2026-09-22T11:59:59Z' }
+    expect(
+      unseenCount(
+        [
+          s('a', recent),
+          s('b', recent),
+          s('c'),
+          s('edge', boundary),
+          s('old', stale),
+          s('child', { ...recent, parentId: 'a' }),
+          s('archived', { ...recent, archivedAt: '2026-09-25T11:00:00Z' }),
+        ],
+        'b',
+        now,
+      ),
+    ).toBe(2)
   })
 })
 

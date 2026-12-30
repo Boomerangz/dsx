@@ -17,8 +17,21 @@ export function isUnseen(session: Session): boolean {
   return stamp(session.endedAt) > stamp(session.seen?.at)
 }
 
-export function unseenCount(sessions: Session[], activeId: string | null): number {
-  return sessions.filter((s) => s.id !== activeId && isUnseen(s)).length
+// The tab title only counts sessions that finished recently, so old
+// forgotten threads do not pile up forever.
+const UNSEEN_WINDOW_MS = 3 * 24 * 60 * 60 * 1000
+
+// unseenCount counts non-archived top-level sessions (other than the open one)
+// whose last turn ended within the last 3 days and after the owner looked.
+export function unseenCount(sessions: Session[], activeId: string | null, now = Date.now()): number {
+  return sessions.filter(
+    (s) =>
+      s.id !== activeId &&
+      !s.parentId &&
+      !s.archivedAt &&
+      isUnseen(s) &&
+      now - stamp(s.endedAt) <= UNSEEN_WINDOW_MS,
+  ).length
 }
 
 // needsReport tells whether the server has yet to hear that the owner looks
