@@ -64,6 +64,8 @@ export interface Session {
   forkOf?: string
   multiRun?: MultiRunMembership
   hasGitContextSources?: boolean
+  childCount?: number
+  childrenRunning?: boolean
   status: SessionStatus
   backgroundTasks?: number
   // goal is the objective the agent is pursuing across continuations.
@@ -331,7 +333,11 @@ export function removeNativeLSP(scope: 'personal' | 'project', name: string, ses
 }
 
 export function listSessions(): Promise<Session[]> {
-  return request<Session[]>('/api/sessions')
+  return request<Session[]>('/api/sessions?topLevel=1')
+}
+
+export function listChildSessions(parentId: string): Promise<Session[]> {
+  return request<Session[]>(`/api/sessions?parentId=${encodeURIComponent(parentId)}`)
 }
 
 export interface ModelChoice {

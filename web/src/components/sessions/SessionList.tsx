@@ -351,7 +351,7 @@ function pendingIn(node: SessionNode, bySession: Map<string, number>): number {
 
 function workingIn(node: SessionNode): boolean {
   const session = node.session
-  return session.status === 'running' || !!session.backgroundTasks || session.goal?.status === 'active' ||
+  return session.status === 'running' || !!session.backgroundTasks || !!session.childrenRunning || session.goal?.status === 'active' ||
     node.children.some(workingIn)
 }
 
@@ -480,7 +480,10 @@ function SessionRow(props: RowProps & { node: SessionNode; depth: number }) {
   const s = props.node.session
   const [childrenOpen, setChildrenOpen] = useState(false)
   const query = useSessionStore((st) => st.query)
-  const revealChildren = query.trim() !== '' || props.node.children.some((child) => props.activeId !== null && containsSession(child, props.activeId))
+  const loadingChildren = useSessionStore((st) => Boolean(st.loadingChildren[s.id]))
+  const loadChildSessions = useSessionStore((st) => st.loadChildSessions)
+  const childTotal = Math.max(props.node.children.length, s.childCount ?? 0)
+  const revealChildren = props.node.children.length > 0 && (query.trim() !== '' || props.node.children.some((child) => props.activeId !== null && containsSession(child, props.activeId)))
   const expanded = childrenOpen || revealChildren
   const childrenId = useId()
   const waiting = props.pendingBySession.get(s.id) ?? 0
@@ -560,14 +563,19 @@ function SessionRow(props: RowProps & { node: SessionNode; depth: number }) {
       </button>
       <SessionMenu session={s} />
       {s.hasGitContextSources && <SessionGitContext session={s} />}
-      {props.node.children.length > 0 && <button type="button" className="subsessions-toggle" aria-expanded={expanded}
-        aria-controls={expanded ? childrenId : undefined} disabled={revealChildren} onClick={() => setChildrenOpen(!childrenOpen)}>
+      {childTotal > 0 && <button type="button" className="subsessions-toggle" aria-expanded={expanded}
+        aria-controls={expanded ? childrenId : undefined} disabled={revealChildren} onClick={() => {
+          const next = !childrenOpen
+          setChildrenOpen(next)
+          if (next && props.node.children.length < (s.childCount ?? 0)) void loadChildSessions(s.id)
+        }}>
         <ChevronDown {...icon(12)} className="chevron" />
-        {props.node.children.length} {props.node.children.length === 1 ? 'subsession' : 'subsessions'}
+        {childTotal} {childTotal === 1 ? 'subsession' : 'subsessions'}
         {pendingIn(props.node, props.pendingBySession) > waiting && <span className="badge">{pendingIn(props.node, props.pendingBySession) - waiting} waiting</span>}
       </button>}
-      {props.node.children.length > 0 && expanded && (
+      {childTotal > 0 && expanded && (
         <ul className="sessions" id={childrenId}>
+          {loadingChildren && props.node.children.length === 0 && <li><LoadingLine>loading subsessions…</LoadingLine></li>}
           {props.node.children.map((child, i) => (
             <SessionRow key={child.session.id} {...props} node={child} depth={props.depth + 1} place={i} />
           ))}

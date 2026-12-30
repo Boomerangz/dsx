@@ -96,7 +96,10 @@ func (s *server) listSessions(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if s.cfg.MultiRuns == nil && s.cfg.GitContextSources == nil {
+	query := r.URL.Query()
+	parentID := domain.SessionID(query.Get("parentId"))
+	topLevel := query.Get("topLevel") == "1" || query.Get("topLevel") == "true"
+	if !topLevel && parentID == "" && s.cfg.MultiRuns == nil && s.cfg.GitContextSources == nil {
 		writeJSON(w, http.StatusOK, sessions)
 		return
 	}
@@ -116,14 +119,47 @@ func (s *server) listSessions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	parentByID := make(map[domain.SessionID]domain.SessionID, len(sessions))
+	childCounts := make(map[domain.SessionID]int)
+	for _, session := range sessions {
+		if session.ParentID != "" {
+			parentByID[session.ID] = session.ParentID
+			childCounts[session.ParentID]++
+		}
+	}
+	ancestorRunning := make(map[domain.SessionID]bool)
+	for _, session := range sessions {
+		if session.Status != domain.StatusRunning {
+			continue
+		}
+		cur := session.ParentID
+		for steps := 0; cur != "" && steps < len(sessions) && !ancestorRunning[cur]; steps++ {
+			ancestorRunning[cur] = true
+			cur = parentByID[cur]
+		}
+	}
 	type entry struct {
 		domain.SessionSnapshot
 		MultiRun             *multirun.MultiRunMembership `json:"multiRun,omitempty"`
 		HasGitContextSources bool                         `json:"hasGitContextSources,omitempty"`
+		ChildCount           int                          `json:"childCount,omitempty"`
+		ChildrenRunning      bool                         `json:"childrenRunning,omitempty"`
 	}
 	list := make([]entry, 0, len(sessions))
 	for _, session := range sessions {
-		item := entry{SessionSnapshot: session, HasGitContextSources: session.Agent == domain.AgentNative && linked[session.ID]}
+		if parentID != "" {
+			if session.ParentID != parentID {
+				continue
+			}
+		} else if topLevel && session.ParentID != "" {
+			continue
+		}
+		item := entry{
+			SessionSnapshot:      session,
+			HasGitContextSources: session.Agent == domain.AgentNative && linked[session.ID],
+			ChildCount:           childCounts[session.ID],
+			ChildrenRunning:      ancestorRunning[session.ID],
+		}
 		if group, ok := members[session.ID]; ok {
 			item.MultiRun = &group
 		}

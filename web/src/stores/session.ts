@@ -86,6 +86,7 @@ export interface SessionStore {
   // nextRetryAt is when the live socket tries again after a drop (ms epoch).
   nextRetryAt: number | null
   workflowRevision: number
+  loadingChildren: Record<string, true>
 
   setPane: (pane: Pane) => void
   setGroupMode: (cwd: string, mode: GroupMode) => void
@@ -94,6 +95,7 @@ export interface SessionStore {
   loadModels: (agent: api.AgentKind, cwd?: string, refresh?: boolean) => Promise<void>
   setModel: (sessionId: string, choice: api.ModelChoice) => Promise<boolean>
   loadSessions: () => Promise<void>
+  loadChildSessions: (parentId: string) => Promise<void>
   loadRequests: () => Promise<void>
   loadQuotas: () => Promise<void>
   // createSession starts a session in cwd, or in a new worktree on branch chamber/<branch>
@@ -292,6 +294,9 @@ function replaceSession(sessions: api.Session[], updated: api.Session): api.Sess
   if (before?.multiRun) updated = { ...updated, multiRun: before.multiRun }
   // Stored Git attachments are projected by the list endpoint and message events.
   if (before?.hasGitContextSources) updated = { ...updated, hasGitContextSources: true }
+  // Subagent counts and running status are projected by the list endpoint, not session events.
+  if (before?.childCount && updated.childCount === undefined) updated = { ...updated, childCount: before.childCount }
+  if (before?.childrenRunning && updated.childrenRunning === undefined) updated = { ...updated, childrenRunning: before.childrenRunning }
   // A gone folder is seen by a listing or a refused send; a state update
   // doesn't look, so it keeps the mark until a turn proves the folder back.
   if (before?.folderGone && !('folderGone' in updated) && before.cwd === updated.cwd && updated.status !== 'running' && updated.status !== 'idle') {
@@ -365,6 +370,7 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
   quotasStatus: 'loading',
   nextRetryAt: null,
   workflowRevision: 0,
+  loadingChildren: {},
 
   setConnection: (connection) => set({ connection }),
   connect: () => connect(get, set),
@@ -455,9 +461,14 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     try {
       const sessions = await sessionLists.load(api.listSessions)
       if (sessions) {
-        const current = new Map(get().sessions.map((session) => [session.id, session]))
+        const before = get().sessions
+        const current = new Map(before.map((session) => [session.id, session]))
+        const incomingIds = new Set(sessions.map((session) => session.id))
         for (const session of sessions) recordSessionChanges(current.get(session.id), session)
-        set({ sessions, sessionsStatus: 'ready', sessionsError: null })
+        // Preserve already-loaded subagents (and an open subagent) across
+        // top-level refreshes so expanded trees stay open.
+        const kept = before.filter((session) => !incomingIds.has(session.id) && Boolean(session.parentId))
+        set({ sessions: [...sessions, ...kept], sessionsStatus: 'ready', sessionsError: null })
         useNotices.getState().dismissKey('load-sessions')
       }
     } catch (err) {
@@ -468,6 +479,34 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
       const open = get().activeId
       if (!shown && open) void fetchOpenSession(get, set, open)
       fail("Couldn't load sessions", err, 'load-sessions', { quiet: !shown })
+    }
+  },
+
+  async loadChildSessions(parentId) {
+    if (get().loadingChildren[parentId]) return
+    set({ loadingChildren: { ...get().loadingChildren, [parentId]: true } })
+    try {
+      const children = await api.listChildSessions(parentId)
+      const current = get().sessions
+      const byId = new Map(current.map((session) => [session.id, session]))
+      const merged = [...current]
+      for (const child of children) {
+        const prev = byId.get(child.id)
+        recordSessionChanges(prev, child)
+        if (prev) {
+          const idx = merged.findIndex((s) => s.id === child.id)
+          if (idx >= 0) merged[idx] = child
+        } else {
+          merged.push(child)
+        }
+      }
+      set({ sessions: merged })
+    } catch (err) {
+      fail("Couldn't load subsessions", err, `load-children-${parentId}`)
+    } finally {
+      const next = { ...get().loadingChildren }
+      delete next[parentId]
+      set({ loadingChildren: next })
     }
   },
 
@@ -570,7 +609,9 @@ export const useSessionStore = create<SessionStore>((set, get) => ({
     const cached = chats.get(id)
     set({ activeId: id, chat: cached?.chat ?? initialChat(), olderBefore: cached?.before ?? null, olderLoading: false, olderError: null, pane: 'chat', history: 'loading', historyError: null, messageFocus: undefined })
     connect(get, set)
-    if (get().sessionsStatus === 'error') void fetchOpenSession(get, set, id)
+    if (get().sessionsStatus === 'error' || (get().sessionsStatus === 'ready' && !get().sessions.some((s) => s.id === id))) {
+      void fetchOpenSession(get, set, id)
+    }
     await resync(get, set, id)
   },
 
@@ -1288,6 +1329,7 @@ export function resetStore(): void {
     pendingRequests: [],
     quotas: [],
     connection: 'connecting',
+    loadingChildren: {},
     updateAvailable: false,
     pane: 'sessions',
     groupModes: loadGroupModes(),

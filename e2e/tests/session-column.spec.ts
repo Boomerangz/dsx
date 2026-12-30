@@ -6,7 +6,7 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 },
   test(`sessions keep a bounded, primary column at ${size.width}x${size.height}`, async ({ page, isMobile }) => {
     test.skip(isMobile, 'desktop and DeX window sizes')
     await page.setViewportSize(size)
-    await page.route('**/api/sessions', (route) => route.fulfill({ json: Array.from({ length: 80 }, (_, i) => ({
+    await page.route(/\/api\/sessions(\?|$)/, (route) => route.fulfill({ json: Array.from({ length: 80 }, (_, i) => ({
       id: `column-${i}`, agent: 'claude', cwd: '/tmp/column', title: `Session ${i}`,
       status: 'idle', endedAt: '2026-01-02T00:00:00Z', createdAt: '2026-01-01T00:00:00Z', activeAt: '2026-01-01T00:00:00Z',
     })) }))
@@ -49,10 +49,14 @@ for (const size of [{ width: 1920, height: 1080 }, { width: 1280, height: 720 },
 }
 
 test('subsessions stay folded until requested, including on a phone', async ({ page, isMobile }) => {
-  await page.route('**/api/sessions', (route) => route.fulfill({ json: [
-    { id: 'fold-parent', title: 'Parent conversation', agent: 'claude', cwd: '/tmp/fold', status: 'idle' },
-    ...Array.from({ length: 25 }, (_, i) => ({ id: `fold-child-${i}`, parentId: 'fold-parent', title: `Child conversation ${i}`, agent: 'claude', cwd: '/tmp/fold', status: 'idle' })),
-  ] }))
+  const children = Array.from({ length: 25 }, (_, i) => ({ id: `fold-child-${i}`, parentId: 'fold-parent', title: `Child conversation ${i}`, agent: 'claude', cwd: '/tmp/fold', status: 'idle' }))
+  await page.route(/\/api\/sessions(\?|$)/, (route) => {
+    const parentId = new URL(route.request().url()).searchParams.get('parentId')
+    if (parentId === 'fold-parent') return route.fulfill({ json: children })
+    return route.fulfill({ json: [
+      { id: 'fold-parent', title: 'Parent conversation', agent: 'claude', cwd: '/tmp/fold', status: 'idle', childCount: children.length },
+    ] })
+  })
   await page.goto(`/?token=${token}`)
   if (isMobile) await page.getByRole('navigation', { name: 'Views' }).getByRole('button', { name: /^Sessions/ }).click()
   const toggle = page.getByRole('button', { name: '25 subsessions', exact: true })

@@ -282,6 +282,46 @@ func TestListSessionsEndpoint(t *testing.T) {
 	}
 }
 
+func TestListSessionsTopLevelAndChildren(t *testing.T) {
+	f := &fakeSessions{sessions: []domain.SessionSnapshot{
+		{ID: "p1", Status: domain.StatusIdle},
+		{ID: "p2", Status: domain.StatusIdle},
+		{ID: "c1", ParentID: "p1", Status: domain.StatusIdle},
+		{ID: "g1", ParentID: "c1", Status: domain.StatusRunning},
+	}}
+	h := newSessionsServer(f, nil)
+
+	type row struct {
+		ID              domain.SessionID `json:"id"`
+		ChildCount      int              `json:"childCount"`
+		ChildrenRunning bool             `json:"childrenRunning"`
+	}
+
+	rec := do(h, authed("GET", "/api/sessions?topLevel=1", ""))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("topLevel code = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var top []row
+	if err := json.Unmarshal(rec.Body.Bytes(), &top); err != nil {
+		t.Fatalf("decode topLevel: %v", err)
+	}
+	if len(top) != 2 || top[0].ID != "p1" || top[0].ChildCount != 1 || !top[0].ChildrenRunning || top[1].ID != "p2" || top[1].ChildCount != 0 || top[1].ChildrenRunning {
+		t.Fatalf("topLevel = %+v", top)
+	}
+
+	rec = do(h, authed("GET", "/api/sessions?parentId=p1", ""))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("children code = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var children []row
+	if err := json.Unmarshal(rec.Body.Bytes(), &children); err != nil {
+		t.Fatalf("decode children: %v", err)
+	}
+	if len(children) != 1 || children[0].ID != "c1" || children[0].ChildCount != 1 || !children[0].ChildrenRunning {
+		t.Fatalf("children = %+v", children)
+	}
+}
+
 func TestGetSessionNotFound(t *testing.T) {
 	h := newSessionsServer(&fakeSessions{}, nil)
 	rec := do(h, authed("GET", "/api/sessions/missing", ""))

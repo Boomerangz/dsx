@@ -9,6 +9,7 @@ import {
   getQuotas,
   getSession,
   interrupt,
+  listChildSessions,
   listRequests,
   listSessions,
   refreshQuota,
@@ -139,7 +140,13 @@ describe('session API', () => {
   it('lists sessions', async () => {
     const fn = stubFetch(async () => json([{ id: 'a' }]))
     expect(await listSessions()).toEqual([{ id: 'a' }])
-    expect(fn).toHaveBeenCalledWith('/api/sessions', expect.objectContaining({ credentials: 'same-origin' }))
+    expect(fn).toHaveBeenCalledWith('/api/sessions?topLevel=1', expect.objectContaining({ credentials: 'same-origin' }))
+  })
+
+  it('lists child sessions for a parent', async () => {
+    const fn = stubFetch(async () => json([{ id: 'c1', parentId: 'p/1' }]))
+    expect(await listChildSessions('p/1')).toEqual([{ id: 'c1', parentId: 'p/1' }])
+    expect(fn).toHaveBeenCalledWith('/api/sessions?parentId=p%2F1', expect.objectContaining({ credentials: 'same-origin' }))
   })
 
   it('creates a session with a JSON body', async () => {

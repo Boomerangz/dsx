@@ -47,7 +47,7 @@ test('Changes overlays the chat without moving the sessions list on a small lapt
   const neighbors = Array.from({ length: 40 }, (_, i) => ({
     id: `dock-neighbor-${i}`, agent: 'claude', title: `Project session ${i}`, cwd: `/tmp/dock-project-${i}`, status: 'idle',
   }))
-  await page.route('**/api/sessions', (route) => route.fulfill({ json: [current, ...neighbors] }))
+  await page.route(/\/api\/sessions(\?|$)/, (route) => route.fulfill({ json: [current, ...neighbors] }))
   await page.goto(`/s/${id}?token=${token}`)
   const sidebar = page.getByRole('complementary', { name: 'Sessions' })
   const list = sidebar.locator('.sidebar-body')

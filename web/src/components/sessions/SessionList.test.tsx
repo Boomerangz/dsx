@@ -526,4 +526,22 @@ describe('the Chats group', () => {
     act(() => useSessionStore.setState({ activeId: null, query: 'Child' }))
     expect(screen.getByText('Child')).toBeInTheDocument()
   })
+  it('shows childCount and lazily loads subsessions when expanded', async () => {
+    const loadChildSessions = vi.fn(async (parentId: string) => {
+      useSessionStore.setState((s) => ({
+        sessions: [...s.sessions, session('lazy-child', 'Lazy child', parentId)],
+      }))
+    })
+    useSessionStore.setState({
+      sessions: [{ ...session('parent', 'Parent'), childCount: 1 }],
+      loadChildSessions,
+    } as never)
+    render(<SessionList onCreateIn={() => {}} />)
+    const toggle = screen.getByRole('button', { name: /1 subsession/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Lazy child')).not.toBeInTheDocument()
+    await userEvent.click(toggle)
+    expect(loadChildSessions).toHaveBeenCalledWith('parent')
+    expect(await screen.findByText('Lazy child')).toBeInTheDocument()
+  })
 })

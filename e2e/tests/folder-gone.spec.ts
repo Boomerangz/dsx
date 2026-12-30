@@ -25,7 +25,7 @@ test('a session whose folder is gone says so in the composer’s place and can b
   // so this scenario exercises the send-error path rather than the list path.
   let releaseLists!: () => void
   const listsReady = new Promise<void>((resolve) => { releaseLists = resolve })
-  await page.route('**/api/sessions', async (route) => {
+  await page.route(/\/api\/sessions(\?|$)/, async (route) => {
     if (route.request().method() === 'GET') await listsReady
     await route.continue()
   })

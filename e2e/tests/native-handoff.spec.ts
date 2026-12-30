@@ -124,7 +124,7 @@ test('Native workflow panels keep Send reachable with a queued review and a bloc
   })
   const { id } = await response.json()
   const note = 'The requested behaviour differs from the implementation. '.repeat(6)
-  await page.route('**/api/sessions', async route => {
+  await page.route(/\/api\/sessions(\?|$)/, async route => {
     const response = await route.fetch()
     const sessions = await response.json()
     const session = sessions.find((entry: { id: string }) => entry.id === id)

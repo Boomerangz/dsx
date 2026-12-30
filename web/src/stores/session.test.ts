@@ -3,6 +3,7 @@ import type { Item, SessionEvent, Session, SessionRequest, QuotaSnapshot, Search
 
 vi.mock('../lib/api', () => ({
   listSessions: vi.fn(),
+  listChildSessions: vi.fn(async () => []),
   listRequests: vi.fn(),
   getQuotas: vi.fn(),
   refreshQuota: vi.fn(),
@@ -1394,11 +1395,37 @@ describe('failures shown in place', () => {
     expect(store().sessions).toEqual([open])
   })
 
-  it('does not fetch the open session while the list loads or once it loaded', async () => {
+  it('does not fetch the open session while the list loads or when it is already known', async () => {
     await store().selectSession('a')
-    useSessionStore.setState({ sessions: [{ id: 'a', agent: 'claude', cwd: '/p', status: 'idle' }], sessionsStatus: 'ready' })
-    await store().selectSession('b')
     expect(api.getSession).not.toHaveBeenCalled()
+    useSessionStore.setState({ sessions: [{ id: 'a', agent: 'claude', cwd: '/p', status: 'idle' }], sessionsStatus: 'ready' })
+    await store().selectSession('a')
+    expect(api.getSession).not.toHaveBeenCalled()
+  })
+
+  it('fetches an unloaded session when opened directly while the top-level list is ready', async () => {
+    const child = { id: 'child', parentId: 'a', agent: 'claude' as const, cwd: '/p', status: 'idle' as const }
+    ;(api.getSession as Mock).mockResolvedValueOnce(child)
+    useSessionStore.setState({ sessions: [{ id: 'a', agent: 'claude', cwd: '/p', status: 'idle' }], sessionsStatus: 'ready' })
+    await store().selectSession('child')
+    await settle()
+    expect(api.getSession).toHaveBeenCalledWith('child')
+    expect(store().sessions).toContainEqual(child)
+  })
+
+  it('loads child sessions lazily and preserves them across top-level refreshes', async () => {
+    const parent = { id: 'p1', agent: 'claude' as const, cwd: '/p', status: 'idle' as const, childCount: 1 }
+    const child = { id: 'c1', parentId: 'p1', agent: 'claude' as const, cwd: '/p', status: 'idle' as const }
+    ;(api.listChildSessions as Mock).mockResolvedValueOnce([child])
+    ;(api.listSessions as Mock).mockResolvedValueOnce([parent])
+    useSessionStore.setState({ sessions: [parent], sessionsStatus: 'ready' })
+
+    await store().loadChildSessions('p1')
+    expect(api.listChildSessions).toHaveBeenCalledWith('p1')
+    expect(store().sessions).toEqual([parent, child])
+
+    await store().loadSessions()
+    expect(store().sessions).toEqual([parent, child])
   })
 
   it('leaves a failed history import to the history panel', async () => {

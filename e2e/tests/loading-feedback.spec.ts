@@ -23,7 +23,7 @@ test('loading sessions has visible placeholders, then a direct route to starting
   await page.routeWebSocket('**/api/ws', () => {})
   let release!: () => void
   const gate = new Promise<void>((r) => { release = r })
-  await page.route('**/api/sessions', async (route) => {
+  await page.route(/\/api\/sessions(\?|$)/, async (route) => {
     if (route.request().method() !== 'GET') return route.continue()
     await gate
     await route.fulfill({ json: [] })
